@@ -1,13 +1,24 @@
 import type {
+  AdminCourseRow,
+  AdminOverview,
+  AdminUserRow,
+  Assignment,
+  AssignmentFile,
+  AssignmentView,
   Attempt,
   Course,
   Enrollment,
   Lesson,
   NewQuestion,
+  Order,
+  PaymentMethod,
+  PaymentMethodOption,
   Quiz,
   QuizStats,
   QuizSummary,
+  Role,
   RosterRow,
+  Submission,
   User,
 } from './types';
 
@@ -16,16 +27,20 @@ import type {
  *
  * It exists so the public demo can run on static hosting with no server, while
  * the rest of the app talks to the same client interface it uses against the
- * real API. State lives in memory and resets on reload.
+ * real API. State lives in memory and resets on reload, which is why the demo
+ * banner says nothing is saved.
  */
 
-const iso = (daysAgo: number): string =>
-  new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+const iso = (daysAgo: number): string => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+const fromNow = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString();
 
 const students: User[] = [
   { id: 'u-yara', name: 'Yara Mansour', email: 'yara@example.com', role: 'student' },
   { id: 'u-tarek', name: 'Tarek Halim', email: 'tarek@example.com', role: 'student' },
   { id: 'u-nada', name: 'Nada Fouad', email: 'nada@example.com', role: 'student' },
+  { id: 'u-hana', name: 'Hana Sabry', email: 'hana@example.com', role: 'student' },
+  { id: 'u-ziad', name: 'Ziad Adel', email: 'ziad@example.com', role: 'student' },
+  { id: 'u-mariam', name: 'Mariam Kamal', email: 'mariam@example.com', role: 'student' },
 ];
 
 const instructors: User[] = [
@@ -33,6 +48,10 @@ const instructors: User[] = [
   { id: 'u-omar', name: 'Omar Faruk', email: 'omar@example.com', role: 'instructor' },
   { id: 'u-layla', name: 'Layla Nour', email: 'layla@example.com', role: 'instructor' },
 ];
+
+const admin: User = { id: 'u-dina', name: 'Dina Rashad', email: 'admin@example.com', role: 'admin' };
+
+const allUsers: User[] = [...students, ...instructors, admin];
 
 interface SeedLesson {
   title: string;
@@ -44,6 +63,7 @@ function buildCourse(
   title: string,
   description: string,
   instructorName: string,
+  price: number,
   daysAgo: number,
   lessons: SeedLesson[],
 ): { course: Course; lessons: Lesson[] } {
@@ -62,6 +82,8 @@ function buildCourse(
       status: 'published',
       instructorName,
       lessonsCount: built.length,
+      price,
+      currency: 'EGP',
       createdAt: iso(daysAgo),
     },
     lessons: built,
@@ -74,6 +96,7 @@ const seed = [
     'Modern React, from the ground up',
     'Components, state, effects and data fetching, built the way a real product is built. You finish with a working app, not a set of notes.',
     'Sara Haddad',
+    1200,
     41,
     [
       {
@@ -123,6 +146,7 @@ const seed = [
     'TypeScript for people who ship',
     'Types that earn their keep: narrowing, generics, and the handful of patterns that remove whole categories of bugs from a codebase.',
     'Omar Faruk',
+    900,
     34,
     [
       {
@@ -162,6 +186,7 @@ const seed = [
     'Node.js APIs that hold up in production',
     'Auth, validation, error handling and tests: the parts that decide whether an API survives its first real user.',
     'Omar Faruk',
+    1500,
     28,
     [
       {
@@ -176,13 +201,11 @@ const seed = [
       },
       {
         title: 'Validation at the boundary',
-        content:
-          'One schema per endpoint, parsed once, and the handler receives data it can trust.',
+        content: 'One schema per endpoint, parsed once, and the handler receives data it can trust.',
       },
       {
         title: 'One error format for everything',
-        content:
-          'A single error shape means the client writes one handler instead of thirty.',
+        content: 'A single error shape means the client writes one handler instead of thirty.',
       },
       {
         title: 'Authorization belongs next to the data',
@@ -196,8 +219,7 @@ const seed = [
       },
       {
         title: 'Deploying without drama',
-        content:
-          'Containers, health checks, environment handling, and the logs you will want at 2am.',
+        content: 'Containers, health checks, environment handling, and the logs you will want at 2am.',
       },
     ],
   ),
@@ -206,17 +228,16 @@ const seed = [
     'Designing interfaces people trust',
     'Spacing, hierarchy, colour and the small decisions that make an interface feel considered rather than assembled.',
     'Layla Nour',
+    750,
     21,
     [
       {
         title: 'Hierarchy before decoration',
-        content:
-          'One thing should be obviously first. We take a busy screen and remove until that is true.',
+        content: 'One thing should be obviously first. We take a busy screen and remove until that is true.',
       },
       {
         title: 'A spacing scale you can keep',
-        content:
-          'Four, eight, sixteen, twenty-four. A small scale used consistently reads as craft.',
+        content: 'Four, eight, sixteen, twenty-four. A small scale used consistently reads as craft.',
       },
       {
         title: 'Colour with one job',
@@ -240,6 +261,7 @@ const seed = [
     'MongoDB data modelling in practice',
     'Embed or reference, index or scan, and how to model for the queries you actually run.',
     'Sara Haddad',
+    1100,
     15,
     [
       {
@@ -247,15 +269,10 @@ const seed = [
         content:
           'Documents are shaped by how you read them. We start from five real screens and derive the schema.',
       },
-      {
-        title: 'Embed, reference, or both',
-        content:
-          'The decision rule, and the two cases where the rule is wrong.',
-      },
+      { title: 'Embed, reference, or both', content: 'The decision rule, and the two cases where the rule is wrong.' },
       {
         title: 'Indexes that pay for themselves',
-        content:
-          'Compound order matters. We read three explain plans and fix one slow query.',
+        content: 'Compound order matters. We read three explain plans and fix one slow query.',
       },
       {
         title: 'Counters and the drift problem',
@@ -264,27 +281,25 @@ const seed = [
       },
       {
         title: 'Transactions and when you need them',
-        content:
-          'Most multi-document writes do not need a transaction. The ones that do really do.',
+        content: 'Most multi-document writes do not need a transaction. The ones that do really do.',
       },
       {
         title: 'Migrations without downtime',
-        content:
-          'Additive changes, backfills, and removing a field in three deploys.',
+        content: 'Additive changes, backfills, and removing a field in three deploys.',
       },
     ],
   ),
   buildCourse(
     'c-testing',
     'Testing what actually breaks',
-    'A test suite is a bet about where bugs live. This course is about placing that bet well.',
+    'A test suite is a bet about where bugs live. This course is about placing that bet well. Free, so you can start in one click.',
     'Layla Nour',
+    0,
     9,
     [
       {
         title: 'The shape of a useful test',
-        content:
-          'Arrange, act, assert, and the one-line name that tells you what broke at 3am.',
+        content: 'Arrange, act, assert, and the one-line name that tells you what broke at 3am.',
       },
       {
         title: 'Test behaviour, not implementation',
@@ -293,36 +308,29 @@ const seed = [
       },
       {
         title: 'The integration sweet spot',
-        content:
-          'Fewer, bigger tests over real boundaries catch more than a hundred mocks.',
+        content: 'Fewer, bigger tests over real boundaries catch more than a hundred mocks.',
       },
       {
         title: 'Test data you can reason about',
-        content:
-          'Builders and factories, so a test states only what matters to it.',
+        content: 'Builders and factories, so a test states only what matters to it.',
       },
-      {
-        title: 'Flaky tests are broken tests',
-        content:
-          'Time, order and shared state. Three causes, three fixes.',
-      },
+      { title: 'Flaky tests are broken tests', content: 'Time, order and shared state. Three causes, three fixes.' },
     ],
   ),
 ];
 
-const lessonsByCourse = new Map<string, Lesson[]>(
-  seed.map((entry) => [entry.course.id, entry.lessons]),
-);
-
+const lessonsByCourse = new Map<string, Lesson[]>(seed.map((entry) => [entry.course.id, entry.lessons]));
 const courses: Course[] = seed.map((entry) => entry.course);
 
-const enrollments: Array<{
+interface EnrollmentRow {
   id: string;
   courseId: string;
   studentId: string;
   completedLessonIds: string[];
   enrolledAt: string;
-}> = [
+}
+
+const enrollments: EnrollmentRow[] = [
   {
     id: 'e-1',
     courseId: 'c-react',
@@ -334,23 +342,15 @@ const enrollments: Array<{
     id: 'e-2',
     courseId: 'c-node',
     studentId: 'u-yara',
-    completedLessonIds: [
-      'c-node-l1',
-      'c-node-l2',
-      'c-node-l3',
-      'c-node-l4',
-      'c-node-l5',
-      'c-node-l6',
-      'c-node-l7',
-    ],
+    completedLessonIds: ['c-node-l1', 'c-node-l2', 'c-node-l3', 'c-node-l4', 'c-node-l5'],
     enrolledAt: iso(30),
   },
   {
     id: 'e-3',
-    courseId: 'c-design',
+    courseId: 'c-testing',
     studentId: 'u-yara',
-    completedLessonIds: [],
-    enrolledAt: iso(2),
+    completedLessonIds: ['c-testing-l1'],
+    enrolledAt: iso(4),
   },
   {
     id: 'e-4',
@@ -365,6 +365,270 @@ const enrollments: Array<{
     studentId: 'u-nada',
     completedLessonIds: ['c-react-l1', 'c-react-l2', 'c-react-l3', 'c-react-l4'],
     enrolledAt: iso(7),
+  },
+  {
+    id: 'e-6',
+    courseId: 'c-design',
+    studentId: 'u-mariam',
+    completedLessonIds: ['c-design-l1', 'c-design-l2', 'c-design-l3'],
+    enrolledAt: iso(5),
+  },
+  {
+    id: 'e-7',
+    courseId: 'c-testing',
+    studentId: 'u-hana',
+    completedLessonIds: [],
+    enrolledAt: iso(1),
+  },
+  {
+    id: 'e-8',
+    courseId: 'c-testing',
+    studentId: 'u-ziad',
+    completedLessonIds: ['c-testing-l1', 'c-testing-l2', 'c-testing-l3'],
+    enrolledAt: iso(6),
+  },
+];
+
+const orders: Order[] = [
+  {
+    id: 'o-1',
+    reference: 'NL-4K7P2M',
+    courseId: 'c-react',
+    courseTitle: 'Modern React, from the ground up',
+    studentId: 'u-yara',
+    studentName: 'Yara Mansour',
+    amount: 1200,
+    currency: 'EGP',
+    method: 'vodafone_cash',
+    status: 'paid',
+    note: 'Sent from my wallet.',
+    createdAt: iso(14),
+    paidAt: iso(13),
+  },
+  {
+    id: 'o-2',
+    reference: 'NL-9QW3XD',
+    courseId: 'c-node',
+    courseTitle: 'Node.js APIs that hold up in production',
+    studentId: 'u-yara',
+    studentName: 'Yara Mansour',
+    amount: 1500,
+    currency: 'EGP',
+    method: 'instapay',
+    status: 'paid',
+    note: '',
+    createdAt: iso(31),
+    paidAt: iso(31),
+  },
+  {
+    id: 'o-3',
+    reference: 'NL-2H8RTV',
+    courseId: 'c-react',
+    courseTitle: 'Modern React, from the ground up',
+    studentId: 'u-tarek',
+    studentName: 'Tarek Halim',
+    amount: 1200,
+    currency: 'EGP',
+    method: 'bank_transfer',
+    status: 'paid',
+    note: 'Transfer from CIB.',
+    createdAt: iso(9),
+    paidAt: iso(8),
+  },
+  {
+    id: 'o-4',
+    reference: 'NL-6TY4BN',
+    courseId: 'c-react',
+    courseTitle: 'Modern React, from the ground up',
+    studentId: 'u-nada',
+    studentName: 'Nada Fouad',
+    amount: 1200,
+    currency: 'EGP',
+    method: 'cash',
+    status: 'paid',
+    note: '',
+    createdAt: iso(7),
+    paidAt: iso(7),
+  },
+  {
+    id: 'o-5',
+    reference: 'NL-8MZ5KC',
+    courseId: 'c-design',
+    courseTitle: 'Designing interfaces people trust',
+    studentId: 'u-mariam',
+    studentName: 'Mariam Kamal',
+    amount: 750,
+    currency: 'EGP',
+    method: 'cash',
+    status: 'paid',
+    note: '',
+    createdAt: iso(5),
+    paidAt: iso(5),
+  },
+  {
+    id: 'o-6',
+    reference: 'NL-3PJ7VR',
+    courseId: 'c-mongo',
+    courseTitle: 'MongoDB data modelling in practice',
+    studentId: 'u-hana',
+    studentName: 'Hana Sabry',
+    amount: 1100,
+    currency: 'EGP',
+    method: 'vodafone_cash',
+    status: 'pending',
+    note: 'Will send tonight.',
+    createdAt: iso(2),
+    paidAt: null,
+  },
+  {
+    id: 'o-7',
+    reference: 'NL-5RB9WN',
+    courseId: 'c-ts',
+    courseTitle: 'TypeScript for people who ship',
+    studentId: 'u-ziad',
+    studentName: 'Ziad Adel',
+    amount: 900,
+    currency: 'EGP',
+    method: 'instapay',
+    status: 'pending',
+    note: '',
+    createdAt: iso(1),
+    paidAt: null,
+  },
+  {
+    id: 'o-9',
+    reference: 'NL-6HV2QP',
+    courseId: 'c-design',
+    courseTitle: 'Designing interfaces people trust',
+    studentId: 'u-yara',
+    studentName: 'Yara Mansour',
+    amount: 750,
+    currency: 'EGP',
+    method: 'bank_transfer',
+    status: 'pending',
+    note: 'Transferring from my bank tomorrow morning.',
+    createdAt: iso(1),
+    paidAt: null,
+  },
+  {
+    id: 'o-8',
+    reference: 'NL-7CD2FQ',
+    courseId: 'c-node',
+    courseTitle: 'Node.js APIs that hold up in production',
+    studentId: 'u-tarek',
+    studentName: 'Tarek Halim',
+    amount: 1500,
+    currency: 'EGP',
+    method: 'other',
+    status: 'cancelled',
+    note: 'Changed my mind.',
+    createdAt: iso(6),
+    paidAt: null,
+  },
+];
+
+const assignments: Assignment[] = [
+  {
+    id: 'as-1',
+    courseId: 'c-react',
+    title: 'Component boundaries',
+    instructions:
+      'Take the course app and split one screen into three components. Send a short note on what each one owns and what it receives.',
+    dueAt: fromNow(2),
+    points: 10,
+    createdAt: iso(6),
+  },
+  {
+    id: 'as-2',
+    courseId: 'c-react',
+    title: 'A fetch hook with cancellation',
+    instructions:
+      'Write a useAsync-style hook that handles loading, error, empty and success, and cancels in-flight work on unmount. Include the test you wrote for the cancel path.',
+    dueAt: fromNow(9),
+    points: 20,
+    createdAt: iso(3),
+  },
+  {
+    id: 'as-3',
+    courseId: 'c-react',
+    title: 'Ship the app',
+    instructions: 'Deploy the finished app and send the URL plus a screenshot of the production build.',
+    dueAt: fromNow(-5),
+    points: 20,
+    createdAt: iso(18),
+  },
+  {
+    id: 'as-4',
+    courseId: 'c-node',
+    title: 'One error format',
+    instructions:
+      'Refactor three endpoints so every failure comes back in the same shape. Paste the before and after response.',
+    dueAt: fromNow(4),
+    points: 15,
+    createdAt: iso(2),
+  },
+  {
+    id: 'as-5',
+    courseId: 'c-design',
+    title: 'Rebuild one screen',
+    instructions: 'Pick any screen you use daily and rebuild it with a four-step spacing scale.',
+    dueAt: fromNow(12),
+    points: 25,
+    createdAt: iso(4),
+  },
+  {
+    id: 'as-6',
+    courseId: 'c-testing',
+    title: 'Find the flaky test',
+    instructions: 'Break one of your own tests on purpose, then fix it and explain what made it flaky.',
+    dueAt: fromNow(6),
+    points: 10,
+    createdAt: iso(1),
+  },
+];
+
+const submissions: Submission[] = [
+  {
+    id: 'sub-1',
+    assignmentId: 'as-1',
+    studentId: 'u-yara',
+    studentName: 'Yara Mansour',
+    fileName: 'component-boundaries.pdf',
+    fileSize: 248_320,
+    fileType: 'application/pdf',
+    note: 'Split the checkout screen. The third component is only presentational.',
+    submittedAt: iso(2),
+    grade: 9,
+    feedback: 'Clean split. The prop names could say more about what they mean.',
+    gradedAt: iso(1),
+  },
+  {
+    id: 'sub-2',
+    assignmentId: 'as-3',
+    studentId: 'u-yara',
+    studentName: 'Yara Mansour',
+    fileName: 'deployed-app.png',
+    fileSize: 1_284_000,
+    fileType: 'image/png',
+    note: 'Live at the Pages URL in the README.',
+    submittedAt: iso(6),
+    grade: null,
+    feedback: null,
+    gradedAt: null,
+  },
+  {
+    id: 'sub-3',
+    assignmentId: 'as-1',
+    studentId: 'u-tarek',
+    studentName: 'Tarek Halim',
+    fileName: 'boundaries-notes.docx',
+    fileSize: 42_118,
+    fileType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    note: '',
+    submittedAt: iso(1),
+    grade: null,
+    feedback: null,
+    gradedAt: null,
   },
 ];
 
@@ -503,8 +767,7 @@ const attempts: Array<Attempt & { studentId: string }> = [
 
 let session: User | null = null;
 
-const delay = (ms = 260): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+const delay = (ms = 260): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 function progressOf(courseId: string, completed: string[]): number {
   const total = lessonsByCourse.get(courseId)?.length ?? 0;
@@ -516,10 +779,42 @@ function courseWithLessons(course: Course): Course {
   return { ...course, lessons: lessonsByCourse.get(course.id) ?? [] };
 }
 
+function courseById(id: string): Course {
+  const course = courses.find((item) => item.id === id);
+  if (!course) throw new Error('Course not found');
+  return course;
+}
+
+function nextReference(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let index = 0; index < 6; index += 1) {
+    code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return `NL-${code}`;
+}
+
+function viewFor(assignment: Assignment, viewer: User | null): AssignmentView {
+  const mine = submissions.filter((row) => row.assignmentId === assignment.id);
+  const own = viewer ? mine.find((row) => row.studentId === viewer.id) ?? null : null;
+  return {
+    ...assignment,
+    courseTitle: courses.find((course) => course.id === assignment.courseId)?.title,
+    submission: own,
+    submissionsCount: mine.length,
+    ungradedCount: mine.filter((row) => row.grade === null).length,
+  };
+}
+
+function requireSession(): User {
+  if (!session) throw new Error('Not signed in');
+  return session;
+}
+
 export const demo = {
-  async signInAs(role: 'student' | 'instructor'): Promise<User> {
+  async signInAs(role: Role): Promise<User> {
     await delay(180);
-    session = role === 'instructor' ? instructors[0] : students[0];
+    session = role === 'admin' ? admin : role === 'instructor' ? instructors[0] : students[0];
     return session;
   },
 
@@ -527,8 +822,8 @@ export const demo = {
     await delay(320);
     const lower = email.toLowerCase();
     session =
-      instructors.find((person) => person.email === lower) ??
-      (lower.includes('instructor') ? instructors[0] : students[0]);
+      allUsers.find((person) => person.email === lower) ??
+      (lower.includes('admin') ? admin : lower.includes('instructor') ? instructors[0] : students[0]);
     return session;
   },
 
@@ -556,39 +851,37 @@ export const demo = {
 
   async getCourse(id: string): Promise<Course> {
     await delay();
-    const course = courses.find((item) => item.id === id);
-    if (!course) throw new Error('Course not found');
-    return courseWithLessons(course);
+    return courseWithLessons(courseById(id));
   },
 
   async myEnrollments(): Promise<Enrollment[]> {
     await delay();
-    if (!session) throw new Error('Not signed in');
+    const me = requireSession();
     return enrollments
-      .filter((row) => row.studentId === session?.id)
-      .map((row) => {
-        const course = courses.find((item) => item.id === row.courseId)!;
-        return {
-          id: row.id,
-          course,
-          completedLessonIds: row.completedLessonIds,
-          progress: progressOf(row.courseId, row.completedLessonIds),
-          enrolledAt: row.enrolledAt,
-        };
-      });
+      .filter((row) => row.studentId === me.id)
+      .map((row) => ({
+        id: row.id,
+        course: courseById(row.courseId),
+        completedLessonIds: row.completedLessonIds,
+        progress: progressOf(row.courseId, row.completedLessonIds),
+        enrolledAt: row.enrolledAt,
+      }));
   },
 
   async enroll(courseId: string): Promise<void> {
     await delay();
-    if (!session) throw new Error('Not signed in');
-    const exists = enrollments.some(
-      (row) => row.courseId === courseId && row.studentId === session?.id,
+    const me = requireSession();
+    const course = courseById(courseId);
+    const paid = orders.some(
+      (order) => order.courseId === courseId && order.studentId === me.id && order.status === 'paid',
     );
+    if (course.price > 0 && !paid) throw new Error('This course needs a confirmed payment.');
+    const exists = enrollments.some((row) => row.courseId === courseId && row.studentId === me.id);
     if (exists) return;
     enrollments.push({
       id: `e-${enrollments.length + 1}`,
       courseId,
-      studentId: session.id,
+      studentId: me.id,
       completedLessonIds: [],
       enrolledAt: new Date().toISOString(),
     });
@@ -596,10 +889,8 @@ export const demo = {
 
   async toggleLesson(courseId: string, lessonId: string): Promise<void> {
     await delay(160);
-    if (!session) throw new Error('Not signed in');
-    const row = enrollments.find(
-      (item) => item.courseId === courseId && item.studentId === session?.id,
-    );
+    const me = requireSession();
+    const row = enrollments.find((item) => item.courseId === courseId && item.studentId === me.id);
     if (!row) throw new Error('Enroll first');
     row.completedLessonIds = row.completedLessonIds.includes(lessonId)
       ? row.completedLessonIds.filter((id) => id !== lessonId)
@@ -611,7 +902,7 @@ export const demo = {
     return enrollments
       .filter((row) => row.courseId === courseId)
       .map((row) => ({
-        student: students.find((person) => person.id === row.studentId)!,
+        student: allUsers.find((person) => person.id === row.studentId)!,
         completedLessonIds: row.completedLessonIds,
         progress: progressOf(courseId, row.completedLessonIds),
       }))
@@ -634,14 +925,11 @@ export const demo = {
     await delay(220);
     const quiz = quizzes.find((item) => item.id === id);
     if (!quiz) throw new Error('Quiz not found');
-    const viewerIsOwner =
-      session?.role === 'instructor' || session?.role === 'admin';
+    const viewerIsOwner = session?.role === 'instructor' || session?.role === 'admin';
     return {
       ...quiz,
       questions: quiz.questions.map((question) =>
-        viewerIsOwner
-          ? question
-          : { ...question, correctIndex: undefined },
+        viewerIsOwner ? question : { ...question, correctIndex: undefined },
       ),
     };
   },
@@ -658,9 +946,7 @@ export const demo = {
     for (const question of quiz.questions) {
       totalPoints += question.points;
       const answer = answers.find((item) => item.questionId === question.id);
-      if (answer && answer.selectedIndex === question.correctIndex) {
-        score += question.points;
-      }
+      if (answer && answer.selectedIndex === question.correctIndex) score += question.points;
     }
     const percentage = totalPoints === 0 ? 0 : Math.round((score / totalPoints) * 100);
     const attempt: Attempt & { studentId: string } = {
@@ -713,23 +999,24 @@ export const demo = {
 
   async listMyCourses(): Promise<Course[]> {
     await delay();
-    if (!session) throw new Error('Not signed in');
-    const mine = session.name;
+    const me = requireSession();
     return courses
-      .filter((course) => course.instructorName === mine)
+      .filter((course) => course.instructorName === me.name)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
 
-  async createCourse(input: { title: string; description: string }): Promise<Course> {
+  async createCourse(input: { title: string; description: string; price?: number }): Promise<Course> {
     await delay(320);
-    if (!session) throw new Error('Not signed in');
+    const me = requireSession();
     const course: Course = {
       id: `c-new-${courses.length + 1}`,
       title: input.title,
       description: input.description,
       status: 'draft',
-      instructorName: session.name,
+      instructorName: me.name,
       lessonsCount: 0,
+      price: input.price ?? 0,
+      currency: 'EGP',
       createdAt: new Date().toISOString(),
     };
     courses.push(course);
@@ -775,5 +1062,288 @@ export const demo = {
     };
     quizzes.push(quiz);
     return quiz;
+  },
+
+  /* Orders: created offline, confirmed by an admin. */
+
+  async paymentMethods(): Promise<PaymentMethodOption[]> {
+    await delay(120);
+    return [
+      {
+        code: 'vodafone_cash',
+        name: { en: 'Vodafone Cash', ar: 'فودافون كاش' },
+        instructions: {
+          en: 'Send the amount from your Vodafone Cash wallet and keep the transfer message. An admin checks it, then the course opens.',
+          ar: 'حوّل المبلغ من محفظة فودافون كاش واحتفظ برسالة التحويل. يراجعها المشرف ثم تُفتح الدورة.',
+        },
+      },
+      {
+        code: 'instapay',
+        name: { en: 'InstaPay', ar: 'إنستاباي' },
+        instructions: {
+          en: 'Send the amount from your bank app with the reference code in the note. An admin checks it, then the course opens.',
+          ar: 'حوّل المبلغ من تطبيق البنك مع كتابة كود الطلب في الملاحظة. يراجعها المشرف ثم تُفتح الدورة.',
+        },
+      },
+      {
+        code: 'bank_transfer',
+        name: { en: 'Bank transfer', ar: 'تحويل بنكي' },
+        instructions: {
+          en: 'Transfer the amount from a branch or your bank app and write the reference code in the transfer note.',
+          ar: 'حوّل المبلغ من الفرع أو تطبيق البنك واكتب كود الطلب في ملاحظة التحويل.',
+        },
+      },
+      {
+        code: 'cash',
+        name: { en: 'Cash at the center', ar: 'كاش في المركز' },
+        instructions: {
+          en: 'Pay at the front desk and give the reference code. Keep the receipt.',
+          ar: 'ادفع في الاستقبال واذكر كود الطلب. احتفظ بالإيصال.',
+        },
+      },
+      {
+        code: 'other',
+        name: { en: 'Another way', ar: 'طريقة أخرى' },
+        instructions: {
+          en: 'Write how you would like to pay in the note and an admin will arrange it with you.',
+          ar: 'اكتب في الملاحظة كيف تحب أن تدفع وسيرتّبها المشرف معك.',
+        },
+      },
+    ];
+  },
+
+  async myOrders(): Promise<Order[]> {
+    await delay(240);
+    const me = requireSession();
+    return orders
+      .filter((order) => order.studentId === me.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+
+  async createOrder(
+    courseId: string,
+    input: { method: PaymentMethod; note: string },
+  ): Promise<Order> {
+    await delay(380);
+    const me = requireSession();
+    const course = courseById(courseId);
+    const open = orders.find(
+      (order) =>
+        order.courseId === courseId && order.studentId === me.id && order.status === 'pending',
+    );
+    if (open) return open;
+
+    const order: Order = {
+      id: `o-${orders.length + 1}`,
+      reference: nextReference(),
+      courseId,
+      courseTitle: course.title,
+      studentId: me.id,
+      studentName: me.name,
+      amount: course.price,
+      currency: course.currency,
+      method: input.method,
+      status: 'pending',
+      note: input.note,
+      createdAt: new Date().toISOString(),
+      paidAt: null,
+    };
+    orders.push(order);
+    return order;
+  },
+
+  async cancelOrder(orderId: string): Promise<Order> {
+    await delay(240);
+    const order = orders.find((item) => item.id === orderId);
+    if (!order) throw new Error('Order not found');
+    order.status = 'cancelled';
+    return order;
+  },
+
+  /* Assignments */
+
+  async listAssignments(courseId: string): Promise<AssignmentView[]> {
+    await delay(240);
+    const me = session;
+    return assignments
+      .filter((assignment) => assignment.courseId === courseId)
+      .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+      .map((assignment) => viewFor(assignment, me));
+  },
+
+  async upcomingAssignments(): Promise<AssignmentView[]> {
+    await delay(240);
+    const me = requireSession();
+    const mine = new Set(
+      enrollments.filter((row) => row.studentId === me.id).map((row) => row.courseId),
+    );
+    return assignments
+      .filter((assignment) => mine.has(assignment.courseId))
+      .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+      .map((assignment) => viewFor(assignment, me));
+  },
+
+  async submitAssignment(
+    assignmentId: string,
+    input: { file: AssignmentFile; note: string },
+  ): Promise<Submission> {
+    await delay(420);
+    const me = requireSession();
+    const existing = submissions.find(
+      (row) => row.assignmentId === assignmentId && row.studentId === me.id,
+    );
+    if (existing) {
+      existing.fileName = input.file.name;
+      existing.fileSize = input.file.size;
+      existing.fileType = input.file.type;
+      existing.note = input.note;
+      existing.submittedAt = new Date().toISOString();
+      existing.grade = null;
+      existing.feedback = null;
+      existing.gradedAt = null;
+      return existing;
+    }
+    const created: Submission = {
+      id: `sub-${submissions.length + 1}`,
+      assignmentId,
+      studentId: me.id,
+      studentName: me.name,
+      fileName: input.file.name,
+      fileSize: input.file.size,
+      fileType: input.file.type,
+      note: input.note,
+      submittedAt: new Date().toISOString(),
+      grade: null,
+      feedback: null,
+      gradedAt: null,
+    };
+    submissions.push(created);
+    return created;
+  },
+
+  async createAssignment(
+    courseId: string,
+    input: { title: string; instructions: string; dueAt: string; points: number },
+  ): Promise<Assignment> {
+    await delay(320);
+    const course = courseById(courseId);
+    const created: Assignment = {
+      id: `as-${assignments.length + 1}`,
+      courseId,
+      courseTitle: course.title,
+      title: input.title,
+      instructions: input.instructions,
+      dueAt: input.dueAt,
+      points: input.points,
+      createdAt: new Date().toISOString(),
+    };
+    assignments.push(created);
+    return created;
+  },
+
+  async submissionsFor(assignmentId: string): Promise<Submission[]> {
+    await delay(260);
+    return submissions
+      .filter((row) => row.assignmentId === assignmentId)
+      .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+  },
+
+  async gradeSubmission(
+    submissionId: string,
+    input: { grade: number; feedback: string },
+  ): Promise<Submission> {
+    await delay(300);
+    const row = submissions.find((item) => item.id === submissionId);
+    if (!row) throw new Error('Submission not found');
+    row.grade = input.grade;
+    row.feedback = input.feedback;
+    row.gradedAt = new Date().toISOString();
+    return row;
+  },
+
+  /* Admin */
+
+  async adminOverview(): Promise<AdminOverview> {
+    await delay(340);
+    const byStatus = (status: Order['status']) => orders.filter((order) => order.status === status);
+    const totals = {
+      students: allUsers.filter((user) => user.role === 'student').length,
+      instructors: allUsers.filter((user) => user.role === 'instructor').length,
+      admins: allUsers.filter((user) => user.role === 'admin').length,
+      courses: courses.length,
+      publishedCourses: courses.filter((course) => course.status === 'published').length,
+      lessons: [...lessonsByCourse.values()].reduce((sum, list) => sum + list.length, 0),
+      enrollments: enrollments.length,
+      assignments: assignments.length,
+      submissions: submissions.length,
+      quizzes: quizzes.length,
+      pending: {
+        count: byStatus('pending').length,
+        amount: byStatus('pending').reduce((sum, order) => sum + order.amount, 0),
+      },
+      paid: {
+        count: byStatus('paid').length,
+        amount: byStatus('paid').reduce((sum, order) => sum + order.amount, 0),
+      },
+      cancelled: {
+        count: byStatus('cancelled').length,
+        amount: byStatus('cancelled').reduce((sum, order) => sum + order.amount, 0),
+      },
+      refunded: { count: 0, amount: 0 },
+      revenue: byStatus('paid').reduce((sum, order) => sum + order.amount, 0),
+      currency: 'EGP',
+    };
+
+    const users: AdminUserRow[] = allUsers.map((user, index) => ({
+      user,
+      joinedAt: iso(60 - index * 4),
+      enrollments: enrollments.filter((row) => row.studentId === user.id).length,
+      coursesTaught: courses.filter((course) => course.instructorName === user.name).length,
+      purchases: orders.filter((order) => order.studentId === user.id).length,
+    }));
+
+    const courseRows: AdminCourseRow[] = courses.map((course) => ({
+      course,
+      students: enrollments.filter((row) => row.courseId === course.id).length,
+      paidOrders: byStatus('paid').filter((order) => order.courseId === course.id).length,
+      revenue: byStatus('paid')
+        .filter((order) => order.courseId === course.id)
+        .reduce((sum, order) => sum + order.amount, 0),
+    }));
+
+    return {
+      totals,
+      users,
+      courses: courseRows,
+      orders: [...orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    };
+  },
+
+  async adminUpdateRole(userId: string, role: Role): Promise<void> {
+    await delay(260);
+    const user = allUsers.find((item) => item.id === userId);
+    if (user) user.role = role;
+    if (session && session.id === userId) session = { ...session, role };
+  },
+
+  async adminConfirmOrder(orderId: string): Promise<Order> {
+    await delay(320);
+    const order = orders.find((item) => item.id === orderId);
+    if (!order) throw new Error('Order not found');
+    order.status = 'paid';
+    order.paidAt = new Date().toISOString();
+    const already = enrollments.some(
+      (row) => row.courseId === order.courseId && row.studentId === order.studentId,
+    );
+    if (!already) {
+      enrollments.push({
+        id: `e-${enrollments.length + 1}`,
+        courseId: order.courseId,
+        studentId: order.studentId,
+        completedLessonIds: [],
+        enrolledAt: new Date().toISOString(),
+      });
+    }
+    return order;
   },
 };
