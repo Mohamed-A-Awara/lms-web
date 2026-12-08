@@ -12,6 +12,8 @@ import { NotFound } from './pages/NotFound';
 import { QuizPage } from './pages/QuizPage';
 import { Register } from './pages/Register';
 import { Teach } from './pages/Teach';
+import { TeachCourse } from './pages/TeachCourse';
+import { TeachNew } from './pages/TeachNew';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { status } = useAuth();
@@ -55,6 +57,22 @@ export default function App() {
           element={
             <RequireAuth>
               <Teach />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="teach/new"
+          element={
+            <RequireAuth>
+              <TeachNew />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="teach/:courseId"
+          element={
+            <RequireAuth>
+              <TeachCourse />
             </RequireAuth>
           }
         />
