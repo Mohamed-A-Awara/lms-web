@@ -262,3 +262,22 @@ export type AppNotification = {
     createdAt: string;
   };
 }[NotificationType];
+
+
+export interface Certificate {
+  id: string;
+  code: string;
+  courseId: string;
+  courseTitle: string;
+  issuedAt: string;
+  downloadUrl?: string;
+}
+
+/** What the public page learns about a code. A 404 means the code is unknown. */
+export interface CertificateVerification {
+  valid: true;
+  studentName: string;
+  courseTitle: string;
+  instructorName: string;
+  issuedAt: string;
+}
