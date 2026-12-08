@@ -4,6 +4,8 @@ import type {
   AdminUserRow,
   Assignment,
   AppNotification,
+  Certificate,
+  CertificateVerification,
   AssignmentFile,
   AssignmentView,
   Attempt,
@@ -350,8 +352,15 @@ const enrollments: EnrollmentRow[] = [
     id: 'e-3',
     courseId: 'c-testing',
     studentId: 'u-yara',
-    completedLessonIds: ['c-testing-l1'],
+    completedLessonIds: ['c-testing-l1', 'c-testing-l2', 'c-testing-l3', 'c-testing-l4', 'c-testing-l5'],
     enrolledAt: iso(4),
+  },
+  {
+    id: 'e-9',
+    courseId: 'c-design',
+    studentId: 'u-yara',
+    completedLessonIds: ['c-design-l1', 'c-design-l2', 'c-design-l3', 'c-design-l4', 'c-design-l5'],
+    enrolledAt: iso(40),
   },
   {
     id: 'e-4',
@@ -888,6 +897,45 @@ export function subscribeDemoNotifications(
   };
 }
 
+/* Certificates: one per student per course, issued the moment progress hits 100. */
+const certificates: Array<Certificate & { studentId: string }> = [
+  {
+    id: 'cert-1',
+    code: 'NL-CERT-7K2Q9M',
+    courseId: 'c-testing',
+    courseTitle: 'Testing what actually breaks',
+    issuedAt: iso(9),
+    studentId: 'u-yara',
+  },
+  {
+    id: 'cert-2',
+    code: 'NL-CERT-3H8R4T',
+    courseId: 'c-design',
+    courseTitle: 'Designing interfaces people trust',
+    issuedAt: iso(34),
+    studentId: 'u-yara',
+  },
+];
+
+function issueCertificate(studentId: string, courseId: string): Certificate | null {
+  const existing = certificates.find(
+    (row) => row.courseId === courseId && row.studentId === studentId,
+  );
+  if (existing) return existing;
+  const course = courses.find((item) => item.id === courseId);
+  if (!course) return null;
+  const issued: Certificate & { studentId: string } = {
+    id: `cert-${certificates.length + 1}`,
+    code: `NL-CERT-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+    courseId,
+    courseTitle: course.title,
+    issuedAt: new Date().toISOString(),
+    studentId,
+  };
+  certificates.push(issued);
+  return issued;
+}
+
 export const demo = {
   async signInAs(role: Role): Promise<User> {
     await delay(180);
@@ -972,6 +1020,9 @@ export const demo = {
     row.completedLessonIds = row.completedLessonIds.includes(lessonId)
       ? row.completedLessonIds.filter((id) => id !== lessonId)
       : [...row.completedLessonIds, lessonId];
+    if (progressOf(courseId, row.completedLessonIds) === 100) {
+      issueCertificate(me.id, courseId);
+    }
   },
 
   async courseRoster(courseId: string): Promise<RosterRow[]> {
@@ -1363,6 +1414,47 @@ export const demo = {
       createdAt: new Date().toISOString(),
     });
     return row;
+  },
+
+  /* Certificates */
+
+  async myCertificates(): Promise<Certificate[]> {
+    await delay(180);
+    const me = session;
+    if (!me) return [];
+    return certificates
+      .filter((row) => row.studentId === me.id)
+      .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt))
+      .map((row) => ({
+        id: row.id,
+        code: row.code,
+        courseId: row.courseId,
+        courseTitle: row.courseTitle,
+        issuedAt: row.issuedAt,
+        downloadUrl: row.downloadUrl,
+      }));
+  },
+
+  async verifyCertificate(code: string): Promise<CertificateVerification> {
+    await delay(220);
+    const row = certificates.find((item) => item.code.toUpperCase() === code.toUpperCase());
+    if (!row) throw new Error('No certificate with that code');
+    const course = courses.find((item) => item.id === row.courseId);
+    const student = allUsers.find((person) => person.id === row.studentId);
+    return {
+      valid: true,
+      studentName: student?.name ?? 'Yara Mansour',
+      courseTitle: row.courseTitle,
+      instructorName: course?.instructorName ?? 'Sara Haddad',
+      issuedAt: row.issuedAt,
+    };
+  },
+
+  async downloadCertificate(): Promise<Blob> {
+    await delay(200);
+    return new Blob(['The demo does not render a real PDF. The download path is wired.'], {
+      type: 'text/plain',
+    });
   },
 
   /* Notifications */
