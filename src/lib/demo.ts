@@ -9,14 +9,16 @@ import type {
   AssignmentFile,
   AssignmentView,
   Attempt,
+  AttemptAnswer,
   Course,
   Enrollment,
   Lesson,
-  NewQuestion,
   Order,
   PaymentMethod,
   PaymentMethodOption,
   Quiz,
+  QuizAttempt,
+  QuizInput,
   QuizStats,
   QuizSummary,
   Role,
@@ -331,6 +333,7 @@ interface EnrollmentRow {
   studentId: string;
   completedLessonIds: string[];
   enrolledAt: string;
+  passedQuizIds: string[];
 }
 
 const enrollments: EnrollmentRow[] = [
@@ -340,6 +343,7 @@ const enrollments: EnrollmentRow[] = [
     studentId: 'u-yara',
     completedLessonIds: ['c-react-l1', 'c-react-l2'],
     enrolledAt: iso(12),
+    passedQuizIds: [],
   },
   {
     id: 'e-2',
@@ -347,6 +351,7 @@ const enrollments: EnrollmentRow[] = [
     studentId: 'u-yara',
     completedLessonIds: ['c-node-l1', 'c-node-l2', 'c-node-l3', 'c-node-l4', 'c-node-l5'],
     enrolledAt: iso(30),
+    passedQuizIds: [],
   },
   {
     id: 'e-3',
@@ -354,6 +359,7 @@ const enrollments: EnrollmentRow[] = [
     studentId: 'u-yara',
     completedLessonIds: ['c-testing-l1', 'c-testing-l2', 'c-testing-l3', 'c-testing-l4', 'c-testing-l5'],
     enrolledAt: iso(4),
+    passedQuizIds: [],
   },
   {
     id: 'e-9',
@@ -361,6 +367,7 @@ const enrollments: EnrollmentRow[] = [
     studentId: 'u-yara',
     completedLessonIds: ['c-design-l1', 'c-design-l2', 'c-design-l3', 'c-design-l4', 'c-design-l5'],
     enrolledAt: iso(40),
+    passedQuizIds: [],
   },
   {
     id: 'e-4',
@@ -368,6 +375,7 @@ const enrollments: EnrollmentRow[] = [
     studentId: 'u-tarek',
     completedLessonIds: ['c-react-l1'],
     enrolledAt: iso(9),
+    passedQuizIds: [],
   },
   {
     id: 'e-5',
@@ -375,6 +383,7 @@ const enrollments: EnrollmentRow[] = [
     studentId: 'u-nada',
     completedLessonIds: ['c-react-l1', 'c-react-l2', 'c-react-l3', 'c-react-l4'],
     enrolledAt: iso(7),
+    passedQuizIds: [],
   },
   {
     id: 'e-6',
@@ -382,6 +391,7 @@ const enrollments: EnrollmentRow[] = [
     studentId: 'u-mariam',
     completedLessonIds: ['c-design-l1', 'c-design-l2', 'c-design-l3'],
     enrolledAt: iso(5),
+    passedQuizIds: [],
   },
   {
     id: 'e-7',
@@ -389,6 +399,7 @@ const enrollments: EnrollmentRow[] = [
     studentId: 'u-hana',
     completedLessonIds: [],
     enrolledAt: iso(1),
+    passedQuizIds: [],
   },
   {
     id: 'e-8',
@@ -396,6 +407,7 @@ const enrollments: EnrollmentRow[] = [
     studentId: 'u-ziad',
     completedLessonIds: ['c-testing-l1', 'c-testing-l2', 'c-testing-l3'],
     enrolledAt: iso(6),
+    passedQuizIds: [],
   },
 ];
 
@@ -647,12 +659,13 @@ const quizzes: Quiz[] = [
     id: 'q-react',
     courseId: 'c-react',
     title: 'React fundamentals check',
-    description: 'Four questions on state, effects and data fetching.',
     passingScore: 70,
+    timeLimitMinutes: 15,
     questions: [
       {
         id: 'q-react-1',
-        text: 'Reading a state variable twice inside one event handler gives you…',
+        type: 'multiple_choice',
+        prompt: 'Reading a state variable twice inside one event handler gives you…',
         options: [
           'Two different values if it changed in between',
           'The same value both times',
@@ -664,7 +677,8 @@ const quizzes: Quiz[] = [
       },
       {
         id: 'q-react-2',
-        text: 'What is an effect really for?',
+        type: 'multiple_choice',
+        prompt: 'What is an effect really for?',
         options: [
           'Running code after render, for its own sake',
           'Synchronising with something outside React',
@@ -676,7 +690,8 @@ const quizzes: Quiz[] = [
       },
       {
         id: 'q-react-3',
-        text: 'Which set of states does a data fetch actually have?',
+        type: 'multiple_choice',
+        prompt: 'Which set of states does a data fetch actually have?',
         options: [
           'Loading and error',
           'Loading, error, empty, success',
@@ -688,15 +703,11 @@ const quizzes: Quiz[] = [
       },
       {
         id: 'q-react-4',
-        text: 'A component with twelve boolean props is usually telling you…',
-        options: [
-          'It needs memoisation',
-          'It should be split into components with children slots',
-          'It needs a reducer',
-          'It should be a class component',
-        ],
+        type: 'true_false',
+        prompt: 'A component with twelve boolean props is usually telling you to split it up.',
+        options: ['True', 'False'],
         points: 1,
-        correctIndex: 1,
+        correctIndex: 0,
       },
     ],
   },
@@ -704,12 +715,13 @@ const quizzes: Quiz[] = [
     id: 'q-ts',
     courseId: 'c-ts',
     title: 'TypeScript narrowing',
-    description: 'Three questions on unions, narrowing and modelling state.',
     passingScore: 60,
+    timeLimitMinutes: 10,
     questions: [
       {
         id: 'q-ts-1',
-        text: 'What does a discriminated union give you that two booleans do not?',
+        type: 'multiple_choice',
+        prompt: 'What does a discriminated union give you that two booleans do not?',
         options: [
           'Smaller bundle size',
           'Only the states that actually exist',
@@ -721,22 +733,19 @@ const quizzes: Quiz[] = [
       },
       {
         id: 'q-ts-2',
-        text: 'Data coming from the network is, until you check it…',
+        type: 'multiple_choice',
+        prompt: 'Data coming from the network is, until you check it…',
         options: ['Typed', 'Unknown', 'Any', 'Never'],
         points: 1,
         correctIndex: 1,
       },
       {
         id: 'q-ts-3',
-        text: 'When is a generic worth writing?',
-        options: [
-          'Whenever the function takes an object',
-          'When the type is a real parameter of the function',
-          'Always, for consistency',
-          'Only in libraries',
-        ],
+        type: 'true_false',
+        prompt: 'A generic is worth writing when the type is a real parameter of the function.',
+        options: ['True', 'False'],
         points: 1,
-        correctIndex: 1,
+        correctIndex: 0,
       },
     ],
   },
@@ -751,6 +760,8 @@ const attempts: Array<Attempt & { studentId: string }> = [
     totalPoints: 4,
     percentage: 75,
     passed: true,
+    startedAt: iso(3),
+    submittedAt: iso(3),
     createdAt: iso(3),
   },
   {
@@ -761,6 +772,8 @@ const attempts: Array<Attempt & { studentId: string }> = [
     totalPoints: 4,
     percentage: 50,
     passed: false,
+    startedAt: iso(2),
+    submittedAt: iso(2),
     createdAt: iso(2),
   },
   {
@@ -771,9 +784,15 @@ const attempts: Array<Attempt & { studentId: string }> = [
     totalPoints: 4,
     percentage: 100,
     passed: true,
+    startedAt: iso(1),
+    submittedAt: iso(1),
     createdAt: iso(1),
   },
 ];
+
+/* An attempt the student has started but not submitted. The deadline lives
+   here, the way it lives on the server, so leaving the page does not reset it. */
+const openAttempts: Array<QuizAttempt & { studentId: string }> = [];
 
 let session: User | null = null;
 
@@ -990,6 +1009,8 @@ export const demo = {
         completedLessonIds: row.completedLessonIds,
         progress: progressOf(row.courseId, row.completedLessonIds),
         enrolledAt: row.enrolledAt,
+        passedQuizIds: row.passedQuizIds,
+        quizPassed: row.passedQuizIds.length > 0,
       }));
   },
 
@@ -1009,6 +1030,7 @@ export const demo = {
       studentId: me.id,
       completedLessonIds: [],
       enrolledAt: new Date().toISOString(),
+      passedQuizIds: [],
     });
   },
 
@@ -1045,6 +1067,7 @@ export const demo = {
         id: quiz.id,
         title: quiz.title,
         passingScore: quiz.passingScore,
+        timeLimitMinutes: quiz.timeLimitMinutes,
         questionsCount: quiz.questions.length,
       }));
   },
@@ -1062,32 +1085,82 @@ export const demo = {
     };
   },
 
+  async startAttempt(quizId: string): Promise<QuizAttempt> {
+    await delay(300);
+    const me = requireSession();
+    const quiz = quizzes.find((item) => item.id === quizId);
+    if (!quiz) throw new Error('Quiz not found');
+    const enrolled = enrollments.some(
+      (item) => item.courseId === quiz.courseId && item.studentId === me.id,
+    );
+    if (!enrolled) throw new Error('Enroll in the course first.');
+    const open = openAttempts.find((item) => item.quizId === quizId && item.studentId === me.id);
+    if (open) return open;
+    const now = Date.now();
+    const minutes = quiz.timeLimitMinutes > 0 ? quiz.timeLimitMinutes : 24 * 60;
+    const attempt: QuizAttempt & { studentId: string } = {
+      id: `at-${openAttempts.length + attempts.length + 1}`,
+      quizId,
+      startedAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + minutes * 60_000).toISOString(),
+      answers: [],
+      studentId: me.id,
+    };
+    openAttempts.push(attempt);
+    return attempt;
+  },
+
   async submitAttempt(
     quizId: string,
+    attemptId: string,
     answers: Array<{ questionId: string; selectedIndex: number }>,
   ): Promise<Attempt> {
     await delay(420);
+    const me = requireSession();
     const quiz = quizzes.find((item) => item.id === quizId);
     if (!quiz) throw new Error('Quiz not found');
+    const openIndex = openAttempts.findIndex(
+      (item) => item.id === attemptId && item.quizId === quizId && item.studentId === me.id,
+    );
+    if (openIndex === -1) throw new Error('This attempt was already submitted.');
+    const open = openAttempts[openIndex];
+    openAttempts.splice(openIndex, 1);
+
     let score = 0;
     let totalPoints = 0;
-    for (const question of quiz.questions) {
+    const review: AttemptAnswer[] = quiz.questions.map((question) => {
       totalPoints += question.points;
       const answer = answers.find((item) => item.questionId === question.id);
-      if (answer && answer.selectedIndex === question.correctIndex) score += question.points;
-    }
+      const selectedIndex = answer ? answer.selectedIndex : null;
+      const correctIndex = question.correctIndex ?? -1;
+      const correct = selectedIndex === correctIndex;
+      if (correct) score += question.points;
+      return { questionId: question.id, selectedIndex, correctIndex, correct };
+    });
     const percentage = totalPoints === 0 ? 0 : Math.round((score / totalPoints) * 100);
+    const passed = percentage >= quiz.passingScore;
+    const submittedAt = new Date().toISOString();
     const attempt: Attempt & { studentId: string } = {
-      id: `a-${attempts.length + 1}`,
+      id: attemptId,
       quizId,
-      studentId: session?.id ?? 'u-yara',
+      studentId: me.id,
       score,
       totalPoints,
       percentage,
-      passed: percentage >= quiz.passingScore,
-      createdAt: new Date().toISOString(),
+      passed,
+      startedAt: open.startedAt,
+      submittedAt,
+      createdAt: submittedAt,
+      expired: Date.now() > new Date(open.expiresAt).getTime(),
+      review,
     };
     attempts.push(attempt);
+    if (passed) {
+      const row = enrollments.find(
+        (item) => item.courseId === quiz.courseId && item.studentId === me.id,
+      );
+      if (row && !row.passedQuizIds.includes(quizId)) row.passedQuizIds.push(quizId);
+    }
     return attempt;
   },
 
@@ -1172,17 +1245,15 @@ export const demo = {
     if (course) course.lessonsCount = list.length;
   },
 
-  async createQuiz(
-    courseId: string,
-    payload: { title: string; description: string; passingScore: number; questions: NewQuestion[] },
-  ): Promise<Quiz> {
+  async createQuiz(courseId: string, payload: QuizInput): Promise<Quiz> {
     await delay(300);
     const quiz: Quiz = {
       id: `q-${quizzes.length + 1}`,
       courseId,
       title: payload.title,
-      description: payload.description,
+      description: payload.description ?? '',
       passingScore: payload.passingScore,
+      timeLimitMinutes: payload.timeLimitMinutes,
       questions: payload.questions.map((question, index) => ({
         id: `q-${quizzes.length + 1}-${index + 1}`,
         ...question,
@@ -1190,6 +1261,34 @@ export const demo = {
     };
     quizzes.push(quiz);
     return quiz;
+  },
+
+  async updateQuiz(quizId: string, payload: QuizInput): Promise<Quiz> {
+    await delay(300);
+    const quiz = quizzes.find((item) => item.id === quizId);
+    if (!quiz) throw new Error('Quiz not found');
+    quiz.title = payload.title;
+    quiz.description = payload.description ?? quiz.description ?? '';
+    quiz.passingScore = payload.passingScore;
+    quiz.timeLimitMinutes = payload.timeLimitMinutes;
+    quiz.questions = payload.questions.map((question, index) => ({
+      id: `${quizId}-${index + 1}`,
+      ...question,
+    }));
+    return quiz;
+  },
+
+  async deleteQuiz(quizId: string): Promise<void> {
+    await delay(240);
+    const index = quizzes.findIndex((item) => item.id === quizId);
+    if (index === -1) throw new Error('Quiz not found');
+    quizzes.splice(index, 1);
+    for (let position = attempts.length - 1; position >= 0; position -= 1) {
+      if (attempts[position].quizId === quizId) attempts.splice(position, 1);
+    }
+    for (let position = openAttempts.length - 1; position >= 0; position -= 1) {
+      if (openAttempts[position].quizId === quizId) openAttempts.splice(position, 1);
+    }
   },
 
   /* Orders: created offline, confirmed by an admin. */
@@ -1561,6 +1660,7 @@ export const demo = {
         studentId: order.studentId,
         completedLessonIds: [],
         enrolledAt: new Date().toISOString(),
+        passedQuizIds: [],
       });
     }
     pushNotification({
