@@ -5,11 +5,12 @@ import { useAuth } from '@/lib/auth';
 import { useAsync } from '@/lib/useAsync';
 import { Badge } from '@/components/ui/Badge';
 import { Progress } from '@/components/ui/Progress';
+import { LinkButton } from '@/components/ui/Button';
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States';
 
 export function Teach() {
   const { user } = useAuth();
-  const courses = useAsync(() => api.listCourses(), []);
+  const courses = useAsync(() => api.listMyCourses(), []);
   const [selected, setSelected] = useState<string | null>(null);
 
   const own = (courses.data ?? []).filter((course) => course.instructorName === user?.name);
@@ -39,12 +40,19 @@ export function Teach() {
 
   return (
     <div className="shell py-14">
-      <p className="eyebrow">Teaching</p>
-      <h1 className="mt-3 text-3xl font-semibold">How your courses are going</h1>
-      <p className="mt-2 max-w-xl text-[14.5px] leading-7 text-ink-500">
-        The roster shows how far each student got. The quiz report shows what the group actually
-        understood.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="eyebrow">Teaching</p>
+          <h1 className="mt-3 text-3xl font-semibold">How your courses are going</h1>
+          <p className="mt-2 max-w-xl text-[14.5px] leading-7 text-ink-500">
+            The roster shows how far each student got. The quiz report shows what the group actually
+            understood.
+          </p>
+        </div>
+        <LinkButton to="/teach/new" size="sm" className="shrink-0">
+          New course
+        </LinkButton>
+      </div>
 
       {courses.loading ? (
         <Loading label="Loading your courses" />
@@ -52,11 +60,15 @@ export function Teach() {
         <ErrorState message={courses.error} onRetry={courses.reload} />
       ) : pool.length === 0 ? (
         <div className="mt-10">
-          <EmptyState title="No courses yet" body="Once a course exists it will show up here." />
+          <EmptyState
+            title="No courses yet"
+            body="Create one, add a few lessons, and publish it when it is ready."
+            action={<LinkButton to="/teach/new">Create a course</LinkButton>}
+          />
         </div>
       ) : (
         <>
-          <div className="mt-9 flex flex-wrap gap-2">
+          <div className="mt-9 flex flex-wrap items-center gap-2">
             {pool.map((course) => (
               <button
                 key={course.id}
@@ -69,8 +81,19 @@ export function Teach() {
                 }`}
               >
                 {course.title}
+                {course.status === 'draft' ? (
+                  <span className="ml-2 text-[11px] uppercase tracking-[0.08em] opacity-70">draft</span>
+                ) : null}
               </button>
             ))}
+            {activeId ? (
+              <Link
+                to={`/teach/${activeId}`}
+                className="ml-1 text-[13px] font-medium text-brand-600 hover:text-brand-700"
+              >
+                Edit course →
+              </Link>
+            ) : null}
           </div>
 
           {active ? (
