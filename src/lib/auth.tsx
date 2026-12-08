@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { api, isDemo } from './api';
-import type { User } from './types';
+import type { Role, User } from './types';
 
 type Status = 'loading' | 'signed-out' | 'signed-in';
 
@@ -18,7 +18,7 @@ interface AuthContextValue {
   signIn(email: string, password: string): Promise<void>;
   signUp(input: { name: string; email: string; password: string; role: 'student' | 'instructor' }): Promise<void>;
   signOut(): Promise<void>;
-  demoSignIn(role: 'student' | 'instructor'): Promise<void>;
+  demoSignIn(role: Role): Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -36,7 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         if (isDemo) {
           const role = sessionStorage.getItem(DEMO_KEY);
-          if (role === 'student' || role === 'instructor') {
+          if (role === 'student' || role === 'instructor' || role === 'admin') {
             const restored = await api.demoSignInAs!(role);
             if (!cancelled) {
               setUser(restored);
@@ -86,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('signed-out');
   }, []);
 
-  const demoSignIn = useCallback(async (role: 'student' | 'instructor') => {
+  const demoSignIn = useCallback(async (role: Role) => {
     const next = await api.demoSignInAs!(role);
     sessionStorage.setItem(DEMO_KEY, role);
     setUser(next);
