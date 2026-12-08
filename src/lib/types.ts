@@ -216,3 +216,49 @@ export interface AdminOverview {
   courses: AdminCourseRow[];
   orders: Order[];
 }
+
+
+/* Notifications: the payload of each type is fixed, so a row can build its own
+   sentence without guessing at the shape. */
+export interface NotificationDataMap {
+  'assignment.created': {
+    assignmentId: string;
+    courseId: string;
+    courseTitle: string;
+    title: string;
+    dueAt: string;
+  };
+  'submission.received': {
+    assignmentId: string;
+    /** Present on newer servers; older payloads omit it. */
+    courseId?: string;
+    assignmentTitle: string;
+    studentName: string;
+    fileName: string;
+  };
+  'submission.graded': {
+    assignmentId: string;
+    assignmentTitle: string;
+    grade: number;
+    maxPoints: number;
+    feedback?: string;
+  };
+  'order.confirmed': {
+    purchaseId: string;
+    reference: string;
+    courseId: string;
+    courseTitle: string;
+  };
+}
+
+export type NotificationType = keyof NotificationDataMap;
+
+export type AppNotification = {
+  [K in NotificationType]: {
+    id: string;
+    type: K;
+    data: NotificationDataMap[K];
+    read: boolean;
+    createdAt: string;
+  };
+}[NotificationType];
