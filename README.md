@@ -87,6 +87,22 @@ is sent, so the failure shows up next to the field.
 In the demo the file is not stored: `demo.ts` keeps the name, size and type, which is
 enough to exercise the screens.
 
+## Certificates
+
+A certificate exists per student per course and is issued automatically when
+their progress on that course reaches 100%.
+
+- `GET /certificates/me` feeds the dashboard section and the card on a finished
+  course page.
+- `GET /certificates/:id/pdf` needs the bearer token, so the PDF is fetched as a
+  blob and saved (`src/lib/certificates.ts`), never opened through a plain href.
+- `GET /certificates/:code` is public, which is what `/verify/:code` renders: a
+  page a stranger can open from the code printed on the PDF, and print, with no
+  account. An unknown code shows the 404 state rather than an error.
+
+Demo mode seeds two certificates for the demo student and issues one the moment
+a course reaches 100% in the demo, so the flow is visible on the static site.
+
 ## Live notifications
 
 The bell in the header is fed by a Socket.IO connection to the same origin as
@@ -146,8 +162,8 @@ a change on the server is a change in one place.
 
 ```
 src/
-  components/    layout, language switch, notification bell, course card, assignments, UI primitives
-  lib/           api client, auth, i18n + dictionaries, notifications, types, demo data
+  components/    layout, language switch, notification bell, certificates, course card, assignments, UI primitives
+  lib/           api client, auth, i18n + dictionaries, notifications, certificates, types, demo data
   pages/         landing, catalog, course, quiz, dashboard, orders, teaching, admin, auth
 ```
 
