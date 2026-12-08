@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAsync } from '@/lib/useAsync';
@@ -30,7 +30,11 @@ export function TeachCourse() {
   const course = useAsync(() => api.getCourse(courseId), [courseId]);
   const quizzes = useAsync(() => api.listCourseQuizzes(courseId), [courseId]);
 
-  const [tab, setTab] = useState<Tab>('lessons');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => {
+    const wanted = params.get('tab');
+    return wanted === 'assignments' || wanted === 'quizzes' ? wanted : 'lessons';
+  });
   const [lessonTitle, setLessonTitle] = useState('');
   const [lessonContent, setLessonContent] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
