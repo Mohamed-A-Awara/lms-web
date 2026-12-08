@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useI18n } from '@/lib/i18n';
 
 export function Spinner({ className = '' }: { className?: string }) {
   return (
@@ -9,19 +10,21 @@ export function Spinner({ className = '' }: { className?: string }) {
   );
 }
 
-export function Loading({ label = 'Loading' }: { label?: string }) {
+export function Loading({ label }: { label?: string }) {
+  const { t } = useI18n();
   return (
     <div className="flex items-center gap-3 py-16 text-sm text-ink-500" role="status">
       <Spinner className="text-brand-600" />
-      <span>{label}…</span>
+      <span>{label ?? t('common.loading')}</span>
     </div>
   );
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const { t } = useI18n();
   return (
     <div className="rounded-2xl border border-red-100 bg-red-50/60 p-6">
-      <p className="text-sm font-medium text-red-800">That did not load.</p>
+      <p className="text-sm font-medium text-red-800">{t('common.errorTitle')}</p>
       <p className="mt-1 text-sm text-red-700">{message}</p>
       {onRetry ? (
         <button
@@ -29,7 +32,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
           onClick={onRetry}
           className="mt-4 text-sm font-medium text-red-800 underline underline-offset-4"
         >
-          Try again
+          {t('common.tryAgain')}
         </button>
       ) : null}
     </div>
