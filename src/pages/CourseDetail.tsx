@@ -8,6 +8,7 @@ import type { Certificate, Course, Enrollment, Order, PaymentMethod } from '@/li
 import { useAsync } from '@/lib/useAsync';
 import { AssignmentsPanel } from '@/components/AssignmentsPanel';
 import { CertificateReady } from '@/components/CertificateCard';
+import { CourseQuizPanel } from '@/components/CourseQuizPanel';
 import { Badge } from '@/components/ui/Badge';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Progress } from '@/components/ui/Progress';
@@ -19,7 +20,6 @@ export function CourseDetail() {
   const { t, tn, money } = useI18n();
 
   const course = useAsync(() => api.getCourse(courseId), [courseId]);
-  const quizzes = useAsync(() => api.listCourseQuizzes(courseId), [courseId]);
   const signedIn = status === 'signed-in';
   const enrollments = useAsync(
     () => (signedIn ? api.myEnrollments() : Promise.resolve([] as Enrollment[])),
@@ -299,35 +299,7 @@ export function CourseDetail() {
           <div className="hidden lg:block">{accessPanel}</div>
           {certificateCard ? <div className="hidden lg:block">{certificateCard}</div> : null}
 
-          <div className="rounded-2xl border border-line bg-white p-6 shadow-card">
-            <h2 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-400">
-              {t('course.quizzes')}
-            </h2>
-            {quizzes.loading ? (
-              <p className="mt-3 text-[13px] text-ink-400">{t('common.loading')}</p>
-            ) : (quizzes.data ?? []).length === 0 ? (
-              <p className="mt-3 text-[13px] leading-6 text-ink-500">{t('course.noQuiz')}</p>
-            ) : (
-              <ul className="mt-3 space-y-3">
-                {(quizzes.data ?? []).map((quiz) => (
-                  <li key={quiz.id}>
-                    <Link
-                      to={`/quizzes/${quiz.id}`}
-                      className="block rounded-xl border border-line px-4 py-3 transition-colors hover:border-brand-400 hover:bg-brand-50/40"
-                    >
-                      <span className="block text-[13.5px] font-medium text-ink-900">{quiz.title}</span>
-                      <span className="mt-0.5 block text-[12px] text-ink-400">
-                        {t('course.quizMeta', {
-                          count: quiz.questionsCount,
-                          score: quiz.passingScore,
-                        })}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <CourseQuizPanel courseId={courseId} enrolled={Boolean(enrollment)} />
         </aside>
       </div>
     </div>
