@@ -2,6 +2,8 @@ import { demo } from './demo';
 import type {
   AdminCourseRow,
   AppNotification,
+  Certificate,
+  CertificateVerification,
   AdminOverview,
   AdminTotals,
   AdminUserRow,
@@ -281,6 +283,17 @@ function toAssignmentView(raw: Json): AssignmentView {
   };
 }
 
+function toCertificate(raw: Json): Certificate {
+  return {
+    id: idOf(raw.id ?? raw._id),
+    code: String(raw.code ?? ''),
+    courseId: idOf(raw.courseId ?? raw.course),
+    courseTitle: String(raw.courseTitle ?? obj(raw.course).title ?? ''),
+    issuedAt: String(raw.issuedAt ?? new Date().toISOString()),
+    downloadUrl: raw.downloadUrl ? String(raw.downloadUrl) : undefined,
+  };
+}
+
 function toNotification(raw: Json): AppNotification {
   return {
     id: idOf(raw.id ?? raw._id),
@@ -337,6 +350,10 @@ export interface Client {
   submissionsFor(assignmentId: string): Promise<Submission[]>;
   downloadSubmission(submissionId: string, fileName: string): Promise<Blob>;
   gradeSubmission(submissionId: string, input: { grade: number; feedback: string }): Promise<Submission>;
+  /* Certificates */
+  myCertificates(): Promise<Certificate[]>;
+  verifyCertificate(code: string): Promise<CertificateVerification>;
+  downloadCertificate(certificateId: string): Promise<Blob>;
   /* Notifications */
   accessToken(): string | null;
   notifications(limit?: number): Promise<{ items: AppNotification[]; unread: number }>;
@@ -567,6 +584,33 @@ const httpClient: Client = {
     );
   },
 
+  /* Certificates */
+
+  async myCertificates() {
+    const raw = await request<Json[]>('/certificates/me');
+    return raw.map(toCertificate);
+  },
+
+  async verifyCertificate(code) {
+    const raw = await request<Json>(`/certificates/${encodeURIComponent(code)}`);
+    return {
+      valid: true,
+      studentName: String(raw.studentName ?? ''),
+      courseTitle: String(raw.courseTitle ?? ''),
+      instructorName: String(raw.instructorName ?? ''),
+      issuedAt: String(raw.issuedAt ?? ''),
+    };
+  },
+
+  async downloadCertificate(certificateId) {
+    const token = readToken();
+    const response = await fetch(`${API_URL}/api/certificates/${certificateId}/pdf`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!response.ok) throw new ApiError('Could not download the certificate', response.status);
+    return response.blob();
+  },
+
   /* Notifications */
 
   async notifications(limit = 20) {
@@ -701,6 +745,15 @@ const demoClient: Client = {
       type: 'text/plain',
     }),
   gradeSubmission: (submissionId, input) => demo.gradeSubmission(submissionId, input),
+  myCertificates: () => demo.myCertificates(),
+  verifyCertificate: async (code) => {
+    try {
+      return await demo.verifyCertificate(code);
+    } catch {
+      throw new ApiError('No certificate with that code', 404);
+    }
+  },
+  downloadCertificate: () => demo.downloadCertificate(),
   accessToken: () => (isDemo ? 'demo' : readToken()),
   notifications: (limit) => demo.notifications(limit),
   markNotificationRead: (id) => demo.markNotificationRead(id),
