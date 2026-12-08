@@ -3,23 +3,47 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAsync } from '@/lib/useAsync';
-import type { NewQuestion } from '@/lib/types';
+import type { NewQuestion, QuestionType, QuizInput, QuizSummary } from '@/lib/types';
 import { AssignmentsManager } from '@/components/AssignmentsManager';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { TextAreaField, TextField } from '@/components/ui/Field';
+import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { ErrorState, Loading } from '@/components/ui/States';
 
 interface DraftQuestion {
-  text: string;
+  type: QuestionType;
+  prompt: string;
   options: string[];
   correctIndex: number;
+  points: number;
 }
 
+interface QuizDraft {
+  title: string;
+  /** The API still stores a description; the editor keeps whatever is there. */
+  description: string;
+  passingScore: number;
+  timeLimitMinutes: number;
+  questions: DraftQuestion[];
+}
+
+const TRUE_FALSE_OPTIONS = ['True', 'False'];
+const MAX_OPTIONS = 6;
+
 const blankQuestion = (): DraftQuestion => ({
-  text: '',
-  options: ['', '', '', ''],
+  type: 'multiple_choice',
+  prompt: '',
+  options: ['', ''],
   correctIndex: 0,
+  points: 1,
+});
+
+const blankDraft = (): QuizDraft => ({
+  title: '',
+  description: '',
+  passingScore: 70,
+  timeLimitMinutes: 15,
+  questions: [blankQuestion()],
 });
 
 type Tab = 'lessons' | 'assignments' | 'quizzes';
@@ -41,11 +65,10 @@ export function TeachCourse() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const [building, setBuilding] = useState(false);
-  const [quizTitle, setQuizTitle] = useState('');
-  const [quizDescription, setQuizDescription] = useState('');
-  const [passingScore, setPassingScore] = useState(70);
-  const [questions, setQuestions] = useState<DraftQuestion[]>([blankQuestion()]);
+  const [builderOpen, setBuilderOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<QuizDraft>(blankDraft);
+  const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 
   async function handleAddLesson(event: React.FormEvent) {
     event.preventDefault();
@@ -83,69 +106,193 @@ export function TeachCourse() {
     }
   }
 
-  function updateQuestion(index: number, patch: Partial<DraftQuestion>) {
-    setQuestions((previous) =>
-      previous.map((question, position) => (position === index ? { ...question, ...patch } : question)),
-    );
+  /* Quiz builder */
+
+  function openNewQuiz() {
+    setDraft(blankDraft());
+    setEditingId(null);
+    setBuilderOpen(true);
+    setError(null);
+    setNotice(null);
   }
 
-  function buildQuestions(): NewQuestion[] | string {
+  async function openEditQuiz(quiz: QuizSummary) {
+    setBusy(`edit-${quiz.id}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const full = await api.getQuiz(quiz.id);
+      setDraft({
+        title: full.title,
+        description: full.description ?? '',
+        passingScore: full.passingScore,
+        timeLimitMinutes: full.timeLimitMinutes,
+        questions: full.questions.map((question) => ({
+          type: question.type,
+          prompt: question.prompt,
+          options: question.type === 'true_false' ? [...TRUE_FALSE_OPTIONS] : [...question.options],
+          correctIndex: question.correctIndex ?? 0,
+          points: question.points > 0 ? question.points : 1,
+        })),
+      });
+      setEditingId(quiz.id);
+      setBuilderOpen(true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t('quiz.error.notFound'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function closeBuilder() {
+    setBuilderOpen(false);
+    setEditingId(null);
+    setDraft(blankDraft());
+  }
+
+  function updateQuestion(index: number, patch: Partial<DraftQuestion>) {
+    setDraft((previous) => ({
+      ...previous,
+      questions: previous.questions.map((question, position) =>
+        position === index ? { ...question, ...patch } : question,
+      ),
+    }));
+  }
+
+  function changeType(index: number, type: QuestionType) {
+    const question = draft.questions[index];
+    if (type === 'true_false') {
+      updateQuestion(index, { type, options: [...TRUE_FALSE_OPTIONS], correctIndex: 0 });
+      return;
+    }
+    const options = question.options.length >= 2 ? question.options : ['', ''];
+    updateQuestion(index, { type, options, correctIndex: Math.min(question.correctIndex, options.length - 1) });
+  }
+
+  function moveQuestion(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= draft.questions.length) return;
+    setDraft((previous) => {
+      const questions = [...previous.questions];
+      const [moved] = questions.splice(index, 1);
+      questions.splice(target, 0, moved);
+      return { ...previous, questions };
+    });
+  }
+
+  function removeOption(questionIndex: number, optionIndex: number) {
+    const question = draft.questions[questionIndex];
+    if (question.options.length <= 2) return;
+    const options = question.options.filter((_, position) => position !== optionIndex);
+    const correctIndex =
+      question.correctIndex === optionIndex
+        ? 0
+        : question.correctIndex > optionIndex
+          ? question.correctIndex - 1
+          : question.correctIndex;
+    updateQuestion(questionIndex, { options, correctIndex });
+  }
+
+  function buildQuestions(): NewQuestion[] | { message: string } {
     const built: NewQuestion[] = [];
-    for (const [index, question] of questions.entries()) {
-      const text = question.text.trim();
+    for (const [index, question] of draft.questions.entries()) {
+      const prompt = question.prompt.trim();
+      if (prompt.length < 3) {
+        return { message: t('teachCourse.validation', { number: index + 1, message: t('teachCourse.invalid.prompt') }) };
+      }
+      if (question.type === 'true_false') {
+        built.push({
+          type: 'true_false',
+          prompt,
+          options: [...TRUE_FALSE_OPTIONS],
+          correctIndex: question.correctIndex === 1 ? 1 : 0,
+          points: question.points > 0 ? Math.round(question.points) : 1,
+        });
+        continue;
+      }
       const options = question.options.map((option) => option.trim());
-      const filled = options.filter(Boolean);
-
-      if (text.length < 3) return `Question ${index + 1}: ${t('teachCourse.questionPlaceholder')}`;
-      if (filled.length < 2) return `Question ${index + 1}: 2 × ${t('teachCourse.optionPlaceholder', { number: '' })}`;
-
-      const firstGap = options.findIndex((option) => option.length === 0);
-      if (firstGap !== -1 && options.slice(firstGap).some(Boolean)) {
-        return `Question ${index + 1}: ${t('teachCourse.correctHint')}`;
+      if (options.filter(Boolean).length < 2 || options.some((option) => option.length === 0)) {
+        return { message: t('teachCourse.validation', { number: index + 1, message: t('teachCourse.invalid.options') }) };
       }
-      if (question.correctIndex >= filled.length) {
-        return `Question ${index + 1}: ${t('teachCourse.correctHint')}`;
+      if (question.correctIndex < 0 || question.correctIndex >= options.length) {
+        return { message: t('teachCourse.validation', { number: index + 1, message: t('teachCourse.invalid.correct') }) };
       }
-
       built.push({
-        text,
-        options: filled,
+        type: 'multiple_choice',
+        prompt,
+        options,
         correctIndex: question.correctIndex,
-        points: 1,
+        points: question.points > 0 ? Math.round(question.points) : 1,
       });
     }
     return built;
   }
 
-  async function handleCreateQuiz(event: React.FormEvent) {
+  async function handleSaveQuiz(event: React.FormEvent) {
     event.preventDefault();
-    setBusy('quiz');
     setError(null);
     setNotice(null);
 
-    const built = buildQuestions();
-    if (typeof built === 'string') {
-      setError(built);
-      setBusy(null);
+    if (draft.title.trim().length < 3) {
+      setError(t('teachCourse.invalid.title'));
+      return;
+    }
+    if (!Number.isFinite(draft.passingScore) || draft.passingScore < 1 || draft.passingScore > 100) {
+      setError(t('teachCourse.invalid.pass'));
+      return;
+    }
+    if (
+      !Number.isFinite(draft.timeLimitMinutes) ||
+      draft.timeLimitMinutes < 0 ||
+      draft.timeLimitMinutes > 180
+    ) {
+      setError(t('teachCourse.invalid.time'));
       return;
     }
 
+    const built = buildQuestions();
+    if (!Array.isArray(built)) {
+      setError(built.message);
+      return;
+    }
+
+    const payload: QuizInput = {
+      title: draft.title.trim(),
+      description: draft.description,
+      passingScore: Math.round(draft.passingScore),
+      timeLimitMinutes: Math.round(draft.timeLimitMinutes),
+      questions: built,
+    };
+
+    setBusy('quiz');
     try {
-      await api.createQuiz(courseId, {
-        title: quizTitle.trim(),
-        description: quizDescription.trim(),
-        passingScore,
-        questions: built,
-      });
-      setQuizTitle('');
-      setQuizDescription('');
-      setPassingScore(70);
-      setQuestions([blankQuestion()]);
-      setBuilding(false);
-      setNotice(t('teachCourse.quizCreated'));
+      if (editingId) {
+        await api.updateQuiz(editingId, payload);
+      } else {
+        await api.createQuiz(courseId, payload);
+      }
+      setNotice(t('teachCourse.quizSaved'));
+      closeBuilder();
       quizzes.reload();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t('teachCourse.error.quiz'));
+      setError(caught instanceof Error ? caught.message : t('teachCourse.error.quizSave'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleDeleteQuiz(quizId: string) {
+    setBusy(`delete-${quizId}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.deleteQuiz(quizId);
+      setConfirmingDelete(null);
+      if (editingId === quizId) closeBuilder();
+      setNotice(t('teachCourse.quizDeleted'));
+      quizzes.reload();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t('teachCourse.error.quizDelete'));
     } finally {
       setBusy(null);
     }
@@ -319,8 +466,8 @@ export function TeachCourse() {
           <section>
             <div className="flex items-center justify-between">
               <h2 className="text-[15px] font-semibold text-ink-950">{t('teachCourse.quizzes')}</h2>
-              <Button variant="ghost" size="sm" onClick={() => setBuilding((value) => !value)}>
-                {building ? t('common.cancel') : t('teachCourse.newQuiz')}
+              <Button variant="ghost" size="sm" onClick={openNewQuiz} disabled={builderOpen && !editingId}>
+                {t('teachCourse.newQuiz')}
               </Button>
             </div>
 
@@ -328,15 +475,66 @@ export function TeachCourse() {
               <p className="mt-3 text-[13px] text-ink-400">{t('common.loading')}</p>
             ) : (quizzes.data ?? []).length === 0 ? (
               <p className="mt-3 rounded-2xl border border-dashed border-line bg-white/60 p-5 text-[13px] text-ink-500">
-                {t('teachCourse.noQuiz')}
+                {t('teachCourse.noQuizzes')}
               </p>
             ) : (
               <ul className="mt-3 space-y-2">
                 {(quizzes.data ?? []).map((quiz) => (
                   <li key={quiz.id} className="rounded-xl border border-line bg-white px-4 py-3">
-                    <p className="text-[14px] font-medium text-ink-900">{quiz.title}</p>
-                    <p className="mt-0.5 text-[12px] text-ink-400">
-                      {t('course.quizMeta', { count: quiz.questionsCount, score: quiz.passingScore })}
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p dir="auto" className="text-[14px] font-medium text-ink-900">
+                        {quiz.title}
+                      </p>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void openEditQuiz(quiz)}
+                          disabled={busy !== null}
+                        >
+                          {busy === `edit-${quiz.id}` ? t('common.loading') : t('teachCourse.editQuiz')}
+                        </Button>
+                        {confirmingDelete === quiz.id ? (
+                          <>
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              onClick={() => void handleDeleteQuiz(quiz.id)}
+                              disabled={busy !== null}
+                            >
+                              {busy === `delete-${quiz.id}` ? t('teachCourse.deleting') : t('common.remove')}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setConfirmingDelete(null)}
+                              disabled={busy !== null}
+                            >
+                              {t('common.cancel')}
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setConfirmingDelete(quiz.id)}
+                            disabled={busy !== null}
+                          >
+                            {t('teachCourse.deleteQuiz')}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[12px] text-ink-400">
+                      <span>{tn('count.questions', quiz.questionsCount)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{t('courseQuiz.passMark', { score: quiz.passingScore })}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {quiz.timeLimitMinutes > 0
+                          ? t('courseQuiz.timeLimit', { minutes: quiz.timeLimitMinutes })
+                          : t('courseQuiz.untimed')}
+                      </span>
                     </p>
                   </li>
                 ))}
@@ -344,85 +542,195 @@ export function TeachCourse() {
             )}
           </section>
 
-          {building ? (
+          {builderOpen ? (
             <form
               className="space-y-4 rounded-2xl border border-line bg-white p-5 shadow-card"
-              onSubmit={(event) => void handleCreateQuiz(event)}
+              onSubmit={(event) => void handleSaveQuiz(event)}
             >
-              <h3 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-400">
-                {t('teachCourse.newQuiz')}
-              </h3>
+              <div className="flex items-center justify-between">
+                <h3 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-400">
+                  {editingId ? t('teachCourse.editingQuiz') : t('teachCourse.newQuiz')}
+                </h3>
+                <Button type="button" variant="ghost" size="sm" onClick={closeBuilder}>
+                  {t('common.cancel')}
+                </Button>
+              </div>
+
               <TextField
                 label={t('teachCourse.quizTitle')}
                 required
                 minLength={3}
-                value={quizTitle}
-                onChange={(event) => setQuizTitle(event.target.value)}
+                value={draft.title}
+                onChange={(event) => setDraft((previous) => ({ ...previous, title: event.target.value }))}
                 placeholder={t('teachCourse.quizTitlePlaceholder')}
               />
-              <TextField
-                label={t('teachCourse.quizDescription')}
-                value={quizDescription}
-                onChange={(event) => setQuizDescription(event.target.value)}
-                placeholder={t('teachCourse.quizDescriptionPlaceholder')}
-              />
-              <TextField
-                label={t('teachCourse.passingScore')}
-                type="number"
-                min={0}
-                max={100}
-                value={passingScore}
-                onChange={(event) => setPassingScore(Number(event.target.value))}
-              />
+
+              <div className="grid grid-cols-2 gap-3">
+                <TextField
+                  label={t('teachCourse.passingScore')}
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={draft.passingScore}
+                  onChange={(event) =>
+                    setDraft((previous) => ({ ...previous, passingScore: Number(event.target.value) }))
+                  }
+                />
+                <TextField
+                  label={t('teachCourse.timeLimit')}
+                  type="number"
+                  min={0}
+                  max={180}
+                  hint={t('teachCourse.timeLimitHint')}
+                  value={draft.timeLimitMinutes}
+                  onChange={(event) =>
+                    setDraft((previous) => ({ ...previous, timeLimitMinutes: Number(event.target.value) }))
+                  }
+                />
+              </div>
 
               <div className="space-y-4">
-                {questions.map((question, index) => (
+                {draft.questions.map((question, index) => (
                   <div key={index} className="rounded-xl border border-line p-4">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-ink-400">
                         {t('teachCourse.question', { number: index + 1 })}
                       </p>
-                      {questions.length > 1 ? (
+                      <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() =>
-                            setQuestions((previous) => previous.filter((_, position) => position !== index))
-                          }
-                          className="text-[12px] text-ink-400 hover:text-red-600"
+                          onClick={() => moveQuestion(index, -1)}
+                          disabled={index === 0}
+                          aria-label={t('teachCourse.moveUp', { number: index + 1 })}
+                          className="rounded-lg px-2 py-1 text-[13px] text-ink-500 hover:bg-ink-950/[0.05] disabled:opacity-30"
                         >
-                          {t('teachCourse.removeQuestion')}
+                          <span className="inline-block rtl:rotate-90" aria-hidden="true">
+                            ↑
+                          </span>
                         </button>
-                      ) : null}
+                        <button
+                          type="button"
+                          onClick={() => moveQuestion(index, 1)}
+                          disabled={index === draft.questions.length - 1}
+                          aria-label={t('teachCourse.moveDown', { number: index + 1 })}
+                          className="rounded-lg px-2 py-1 text-[13px] text-ink-500 hover:bg-ink-950/[0.05] disabled:opacity-30"
+                        >
+                          <span className="inline-block rtl:rotate-90" aria-hidden="true">
+                            ↓
+                          </span>
+                        </button>
+                        {draft.questions.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraft((previous) => ({
+                                ...previous,
+                                questions: previous.questions.filter((_, position) => position !== index),
+                              }))
+                            }
+                            className="ms-1 text-[12px] text-ink-400 hover:text-red-600"
+                          >
+                            {t('teachCourse.removeQuestion')}
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
 
                     <div className="mt-3 space-y-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <SelectField
+                          label={t('teachCourse.questionType')}
+                          value={question.type}
+                          onChange={(event) => changeType(index, event.target.value as QuestionType)}
+                        >
+                          <option value="multiple_choice">{t('teachCourse.type.mc')}</option>
+                          <option value="true_false">{t('teachCourse.type.tf')}</option>
+                        </SelectField>
+                        <TextField
+                          label={t('teachCourse.points')}
+                          type="number"
+                          min={1}
+                          max={10}
+                          value={question.points}
+                          onChange={(event) =>
+                            updateQuestion(index, { points: Number(event.target.value) })
+                          }
+                        />
+                      </div>
+
                       <input
-                        value={question.text}
-                        onChange={(event) => updateQuestion(index, { text: event.target.value })}
+                        value={question.prompt}
+                        onChange={(event) => updateQuestion(index, { prompt: event.target.value })}
                         placeholder={t('teachCourse.questionPlaceholder')}
+                        dir="auto"
                         className="w-full rounded-lg border border-line px-3 py-2 text-[13.5px] focus:border-brand-600 focus:outline-none"
                       />
-                      {question.options.map((option, optionIndex) => (
-                        <label key={optionIndex} className="flex items-center gap-2">
-                          <input
-                            type="radio"
-                            name={`correct-${index}`}
-                            checked={question.correctIndex === optionIndex}
-                            onChange={() => updateQuestion(index, { correctIndex: optionIndex })}
-                            aria-label={t('teachCourse.markCorrect', { number: optionIndex + 1 })}
-                          />
-                          <input
-                            value={option}
-                            onChange={(event) => {
-                              const options = [...question.options];
-                              options[optionIndex] = event.target.value;
-                              updateQuestion(index, { options });
-                            }}
-                            placeholder={t('teachCourse.optionPlaceholder', { number: optionIndex + 1 })}
-                            className="w-full rounded-lg border border-line px-3 py-2 text-[13px] focus:border-brand-600 focus:outline-none"
-                          />
-                        </label>
-                      ))}
+
+                      {question.type === 'true_false' ? (
+                        <div className="space-y-2">
+                          {TRUE_FALSE_OPTIONS.map((option, optionIndex) => (
+                            <label key={option} className="flex items-center gap-2 text-[13px] text-ink-700">
+                              <input
+                                type="radio"
+                                name={`correct-${index}`}
+                                checked={question.correctIndex === optionIndex}
+                                onChange={() => updateQuestion(index, { correctIndex: optionIndex })}
+                                aria-label={t('teachCourse.markCorrect', { number: optionIndex + 1 })}
+                              />
+                              <span>
+                                {optionIndex === 0 ? t('quiz.true') : t('quiz.false')}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          {question.options.map((option, optionIndex) => (
+                            <div key={optionIndex} className="flex items-center gap-2">
+                              <input
+                                type="radio"
+                                name={`correct-${index}`}
+                                checked={question.correctIndex === optionIndex}
+                                onChange={() => updateQuestion(index, { correctIndex: optionIndex })}
+                                aria-label={t('teachCourse.markCorrect', { number: optionIndex + 1 })}
+                              />
+                              <input
+                                value={option}
+                                onChange={(event) => {
+                                  const options = [...question.options];
+                                  options[optionIndex] = event.target.value;
+                                  updateQuestion(index, { options });
+                                }}
+                                placeholder={t('teachCourse.optionPlaceholder', { number: optionIndex + 1 })}
+                                dir="auto"
+                                className="w-full rounded-lg border border-line px-3 py-2 text-[13px] focus:border-brand-600 focus:outline-none"
+                              />
+                              {question.options.length > 2 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => removeOption(index, optionIndex)}
+                                  aria-label={t('teachCourse.removeOption', { number: optionIndex + 1 })}
+                                  className="shrink-0 px-1 text-[15px] leading-none text-ink-400 hover:text-red-600"
+                                >
+                                  ×
+                                </button>
+                              ) : null}
+                            </div>
+                          ))}
+                          {question.options.length < MAX_OPTIONS ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateQuestion(index, { options: [...question.options, ''] })
+                              }
+                              className="text-[12.5px] font-medium text-brand-600 hover:text-brand-700"
+                            >
+                              {t('teachCourse.addOption')}
+                            </button>
+                          ) : null}
+                        </div>
+                      )}
+
                       <p className="text-[11.5px] leading-5 text-ink-400">{t('teachCourse.correctHint')}</p>
                     </div>
                   </div>
@@ -433,14 +741,23 @@ export function TeachCourse() {
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() => setQuestions((previous) => [...previous, blankQuestion()])}
+                onClick={() =>
+                  setDraft((previous) => ({
+                    ...previous,
+                    questions: [...previous.questions, blankQuestion()],
+                  }))
+                }
               >
                 {t('teachCourse.addQuestion')}
               </Button>
 
               <div>
                 <Button type="submit" disabled={busy !== null}>
-                  {busy === 'quiz' ? t('teachCourse.creating') : t('teachCourse.createQuiz')}
+                  {busy === 'quiz'
+                    ? t('common.saving')
+                    : editingId
+                      ? t('teachCourse.saveChanges')
+                      : t('teachCourse.saveQuiz')}
                 </Button>
               </div>
             </form>
