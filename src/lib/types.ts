@@ -41,6 +41,10 @@ export interface Enrollment {
   completedLessonIds: string[];
   progress: number;
   enrolledAt: string;
+  /** Quizzes this student has passed on this course. */
+  passedQuizIds?: string[];
+  /** Some servers send a single boolean instead of the list. */
+  quizPassed?: boolean;
 }
 
 export interface RosterRow {
@@ -49,9 +53,16 @@ export interface RosterRow {
   progress: number;
 }
 
+export type QuestionType = 'multiple_choice' | 'true_false';
+
+/**
+ * A quiz question as the API sends it. `correctIndex` is absent for a student
+ * before they submit: the answers never leave the server early.
+ */
 export interface Question {
   id: string;
-  text: string;
+  type: QuestionType;
+  prompt: string;
   options: string[];
   points: number;
   correctIndex?: number;
@@ -61,8 +72,11 @@ export interface Quiz {
   id: string;
   courseId: string;
   title: string;
-  description: string;
+  /** Legacy field the API still carries; the editor round-trips it untouched. */
+  description?: string;
   passingScore: number;
+  /** Minutes a single attempt is allowed. 0 means untimed. */
+  timeLimitMinutes: number;
   questions: Question[];
 }
 
@@ -70,7 +84,16 @@ export interface QuizSummary {
   id: string;
   title: string;
   passingScore: number;
+  timeLimitMinutes: number;
   questionsCount: number;
+}
+
+/** One line of the marked paper, returned only after the attempt is submitted. */
+export interface AttemptAnswer {
+  questionId: string;
+  selectedIndex: number | null;
+  correctIndex: number;
+  correct: boolean;
 }
 
 export interface Attempt {
@@ -80,8 +103,23 @@ export interface Attempt {
   totalPoints: number;
   percentage: number;
   passed: boolean;
+  startedAt: string;
+  submittedAt: string | null;
+  /** Kept for the older list shape; prefer submittedAt. */
   createdAt: string;
+  /** True when the server graded the paper after the deadline had passed. */
+  expired?: boolean;
   student?: Pick<User, 'id' | 'name' | 'email'>;
+  review?: AttemptAnswer[];
+}
+
+/** An attempt that is open: the server owns the deadline. */
+export interface QuizAttempt {
+  id: string;
+  quizId: string;
+  startedAt: string;
+  expiresAt: string;
+  answers: Array<{ questionId: string; selectedIndex: number }>;
 }
 
 export interface QuizStats {
@@ -92,10 +130,19 @@ export interface QuizStats {
 }
 
 export interface NewQuestion {
-  text: string;
+  type: QuestionType;
+  prompt: string;
   options: string[];
   correctIndex: number;
   points: number;
+}
+
+export interface QuizInput {
+  title: string;
+  description?: string;
+  passingScore: number;
+  timeLimitMinutes: number;
+  questions: NewQuestion[];
 }
 
 /* Payments: an order is created offline, then an admin confirms it. */
