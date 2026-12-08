@@ -16,6 +16,7 @@ Sign in as a student or as an instructor to see both sides.
 - A student dashboard with average progress across everything they are enrolled in
 - An instructor dashboard: roster with each student's progress, plus attempts, pass rate and average score per course
 - Correct answers are only ever sent to the course owner, never to a student
+- An instructor can create a course, add lessons, build a quiz question by question, and publish when it is ready
 
 ## Stack
 
@@ -73,5 +74,5 @@ src/
 
 ## Next
 
-Course authoring in the UI (creating a course and writing a quiz), and a shared
-design pass on the quiz review screen once the API returns per-question feedback.
+Per-question feedback on the quiz review screen once the API returns it, and a
+lightweight draft autosave in the lesson editor.
