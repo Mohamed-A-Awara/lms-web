@@ -5,6 +5,7 @@ import type {
   Course,
   Enrollment,
   Lesson,
+  NewQuestion,
   Quiz,
   QuizStats,
   QuizSummary,
@@ -183,6 +184,14 @@ export interface Client {
   me(): Promise<User>;
   logout(): Promise<void>;
   listCourses(search?: string): Promise<Course[]>;
+  listMyCourses(): Promise<Course[]>;
+  createCourse(input: { title: string; description: string }): Promise<Course>;
+  updateCourseStatus(courseId: string, status: Course['status']): Promise<void>;
+  addLesson(courseId: string, input: { title: string; content: string }): Promise<void>;
+  createQuiz(
+    courseId: string,
+    payload: { title: string; description: string; passingScore: number; questions: NewQuestion[] },
+  ): Promise<void>;
   getCourse(id: string): Promise<Course>;
   myEnrollments(): Promise<Enrollment[]>;
   enroll(courseId: string): Promise<void>;
@@ -230,6 +239,28 @@ const httpClient: Client = {
     const raw = await request<Json | Json[]>(`/courses${query}`);
     const list = Array.isArray(raw) ? raw : ((raw.items ?? raw.courses ?? []) as Json[]);
     return list.map(toCourse);
+  },
+
+  async listMyCourses() {
+    const raw = await request<Json | Json[]>('/courses?mine=true');
+    const list = Array.isArray(raw) ? raw : ((raw.items ?? raw.courses ?? []) as Json[]);
+    return list.map(toCourse);
+  },
+
+  async createCourse(input) {
+    return toCourse(await request<Json>('/courses', { method: 'POST', body: input }));
+  },
+
+  async updateCourseStatus(courseId, status) {
+    await request(`/courses/${courseId}/status`, { method: 'PATCH', body: { status } });
+  },
+
+  async addLesson(courseId, input) {
+    await request(`/courses/${courseId}/lessons`, { method: 'POST', body: input });
+  },
+
+  async createQuiz(courseId, payload) {
+    await request(`/courses/${courseId}/quizzes`, { method: 'POST', body: payload });
   },
 
   async getCourse(id) {
@@ -326,6 +357,13 @@ const demoClient: Client = {
     await demo.signOut();
   },
   listCourses: (search) => demo.listCourses(search),
+  listMyCourses: () => demo.listMyCourses(),
+  createCourse: (input) => demo.createCourse(input),
+  updateCourseStatus: (courseId, status) => demo.updateCourseStatus(courseId, status),
+  addLesson: (courseId, input) => demo.addLesson(courseId, input),
+  createQuiz: async (courseId, payload) => {
+    await demo.createQuiz(courseId, payload);
+  },
   getCourse: (id) => demo.getCourse(id),
   myEnrollments: () => demo.myEnrollments(),
   enroll: (courseId) => demo.enroll(courseId),
