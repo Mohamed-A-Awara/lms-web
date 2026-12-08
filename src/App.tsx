@@ -3,11 +3,14 @@ import type { ReactNode } from 'react';
 import { Layout } from './components/Layout';
 import { Loading } from './components/ui/States';
 import { useAuth } from './lib/auth';
+import { useI18n } from './lib/i18n';
+import { Admin, AdminForbidden } from './pages/Admin';
 import { CourseDetail } from './pages/CourseDetail';
 import { Courses } from './pages/Courses';
 import { Dashboard } from './pages/Dashboard';
 import { Landing } from './pages/Landing';
 import { Login } from './pages/Login';
+import { MyOrders } from './pages/MyOrders';
 import { NotFound } from './pages/NotFound';
 import { QuizPage } from './pages/QuizPage';
 import { Register } from './pages/Register';
@@ -17,18 +20,29 @@ import { TeachNew } from './pages/TeachNew';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { status } = useAuth();
+  const { t } = useI18n();
   const location = useLocation();
 
   if (status === 'loading') {
     return (
       <div className="shell">
-        <Loading label="Checking your session" />
+        <Loading label={t('common.loading')} />
       </div>
     );
   }
 
   if (status === 'signed-out') {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  }
+
+  return <>{children}</>;
+}
+
+function RequireAdmin({ children }: { children: ReactNode }) {
+  const { user, status } = useAuth();
+
+  if (status === 'signed-in' && user?.role !== 'admin') {
+    return <AdminForbidden />;
   }
 
   return <>{children}</>;
@@ -53,6 +67,14 @@ export default function App() {
           }
         />
         <Route
+          path="orders"
+          element={
+            <RequireAuth>
+              <MyOrders />
+            </RequireAuth>
+          }
+        />
+        <Route
           path="teach"
           element={
             <RequireAuth>
@@ -73,6 +95,16 @@ export default function App() {
           element={
             <RequireAuth>
               <TeachCourse />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="admin"
+          element={
+            <RequireAuth>
+              <RequireAdmin>
+                <Admin />
+              </RequireAdmin>
             </RequireAuth>
           }
         />
