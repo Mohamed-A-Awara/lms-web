@@ -18,7 +18,7 @@ Sign in as a student, an instructor or an admin to see all three sides.
 - Teaching side: create assignments for a course, read every submission with the student's name, and grade it out of the maximum with feedback
 - A student dashboard that lists what is due across every course
 - An admin console at `/admin`: platform totals, a users table with a role change, a courses table with students and revenue, and an orders table where a pending order is confirmed
-- Take a quiz and get graded immediately: score, percentage, pass or fail. Correct answers only ever reach the course owner
+- Quizzes with a time limit: the instructor writes multiple-choice and true/false questions, the student answers against a countdown and confirms before submitting, and the server grades it and marks the wrong answers
 - Arabic and English, with a real right-to-left layout
 
 ## Stack
@@ -86,6 +86,32 @@ is sent, so the failure shows up next to the field.
 
 In the demo the file is not stored: `demo.ts` keeps the name, size and type, which is
 enough to exercise the screens.
+
+## Quizzes
+
+One quiz per course, written by the course owner: multiple-choice and true/false
+questions, a passing score and a time limit. A student answers one question at a
+time, moves around with the question strip, and confirms before submitting. The
+paper is graded on the server.
+
+- `GET /courses/:courseId/quizzes` is the summary list both sides read (id, title,
+  passing score, time limit, question count). Questions come from
+  `GET /quizzes/:quizId`, and a student's copy has no `correctIndex` in it.
+- `POST /quizzes/:quizId/attempts` opens an attempt and returns its `expiresAt`.
+  Called again it hands back the open attempt with the original deadline, so
+  leaving the page does not buy extra time.
+- `POST /quizzes/:quizId/attempts/:attemptId/submit` grades on the server and
+  returns the marked paper: `review` carries each question's answer, the correct
+  index and whether it was right, plus `expired` when the clock had run out.
+- `GET /quizzes/:quizId/attempts/me` feeds the history on the course page.
+
+The countdown is a guide, not the authority. The server ends an expired attempt
+and grades what arrived, and the result says the time ran out instead of
+pretending the student submitted on time. Passing a quiz is recorded on the
+enrollment (`passedQuizIds`), which is what the course page reads.
+
+Demo mode seeds a quiz with a time limit and a past attempt, and grades a demo
+attempt in the browser the same way, so the whole flow runs on the static site.
 
 ## Certificates
 
@@ -162,7 +188,7 @@ a change on the server is a change in one place.
 
 ```
 src/
-  components/    layout, language switch, notification bell, certificates, course card, assignments, UI primitives
+  components/    layout, language switch, notification bell, certificates, quizzes, course card, assignments, UI primitives
   lib/           api client, auth, i18n + dictionaries, notifications, certificates, types, demo data
   pages/         landing, catalog, course, quiz, dashboard, orders, teaching, admin, auth
 ```
