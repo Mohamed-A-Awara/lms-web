@@ -29,6 +29,9 @@ export interface Course {
   instructorName: string;
   lessonsCount: number;
   lessons?: Lesson[];
+  /** 0 means the course is free and enrollment is immediate. */
+  price: number;
+  currency: string;
   createdAt: string;
 }
 
@@ -93,4 +96,123 @@ export interface NewQuestion {
   options: string[];
   correctIndex: number;
   points: number;
+}
+
+/* Payments: an order is created offline, then an admin confirms it. */
+
+export type PaymentMethod =
+  | 'vodafone_cash'
+  | 'instapay'
+  | 'bank_transfer'
+  | 'cash'
+  | 'other';
+
+/** A method the API offers, with the wording it wants shown in each language. */
+export interface PaymentMethodOption {
+  code: PaymentMethod;
+  name: { en: string; ar: string };
+  instructions: { en: string; ar: string };
+}
+
+export type OrderStatus = 'pending' | 'paid' | 'cancelled';
+
+export interface Order {
+  id: string;
+  /** The code the student puts in the payment note. */
+  reference: string;
+  courseId: string;
+  courseTitle: string;
+  studentId: string;
+  studentName: string;
+  amount: number;
+  currency: string;
+  method: PaymentMethod;
+  status: OrderStatus;
+  note: string;
+  createdAt: string;
+  paidAt: string | null;
+}
+
+/* Assignments: an instructor sets the work, a student uploads a file. */
+
+export interface Assignment {
+  id: string;
+  courseId: string;
+  courseTitle?: string;
+  title: string;
+  instructions: string;
+  dueAt: string;
+  points: number;
+  createdAt: string;
+}
+
+export interface Submission {
+  id: string;
+  assignmentId: string;
+  studentId: string;
+  studentName: string;
+  fileName: string;
+  fileSize: number;
+  fileType: string;
+  note: string;
+  submittedAt: string;
+  grade: number | null;
+  feedback: string | null;
+  gradedAt: string | null;
+}
+
+/** An assignment as one viewer sees it: their own submission, or a count. */
+export interface AssignmentView extends Assignment {
+  submission: Submission | null;
+  submissionsCount: number;
+  ungradedCount: number;
+}
+
+export interface AssignmentFile {
+  name: string;
+  size: number;
+  type: string;
+}
+
+/* Admin console */
+
+export interface AdminTotals {
+  students: number;
+  instructors: number;
+  admins: number;
+  courses: number;
+  publishedCourses: number;
+  lessons: number;
+  enrollments: number;
+  assignments: number;
+  submissions: number;
+  quizzes: number;
+  pending: { count: number; amount: number };
+  paid: { count: number; amount: number };
+  cancelled: { count: number; amount: number };
+  refunded: { count: number; amount: number };
+  revenue: number;
+  currency: string;
+}
+
+export interface AdminUserRow {
+  user: User;
+  joinedAt: string;
+  enrollments: number;
+  coursesTaught: number;
+  purchases: number;
+}
+
+export interface AdminCourseRow {
+  course: Course;
+  students: number;
+  paidOrders: number;
+  revenue: number;
+}
+
+export interface AdminOverview {
+  totals: AdminTotals;
+  users: AdminUserRow[];
+  courses: AdminCourseRow[];
+  orders: Order[];
 }
