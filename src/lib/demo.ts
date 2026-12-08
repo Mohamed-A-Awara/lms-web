@@ -711,6 +711,52 @@ export const demo = {
     };
   },
 
+  async listMyCourses(): Promise<Course[]> {
+    await delay();
+    if (!session) throw new Error('Not signed in');
+    const mine = session.name;
+    return courses
+      .filter((course) => course.instructorName === mine)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+
+  async createCourse(input: { title: string; description: string }): Promise<Course> {
+    await delay(320);
+    if (!session) throw new Error('Not signed in');
+    const course: Course = {
+      id: `c-new-${courses.length + 1}`,
+      title: input.title,
+      description: input.description,
+      status: 'draft',
+      instructorName: session.name,
+      lessonsCount: 0,
+      createdAt: new Date().toISOString(),
+    };
+    courses.push(course);
+    lessonsByCourse.set(course.id, []);
+    return course;
+  },
+
+  async updateCourseStatus(courseId: string, status: 'draft' | 'published'): Promise<void> {
+    await delay(220);
+    const course = courses.find((item) => item.id === courseId);
+    if (course) course.status = status;
+  },
+
+  async addLesson(courseId: string, input: { title: string; content: string }): Promise<void> {
+    await delay(280);
+    const list = lessonsByCourse.get(courseId) ?? [];
+    list.push({
+      id: `${courseId}-l${list.length + 1}`,
+      title: input.title,
+      content: input.content,
+      order: list.length + 1,
+    });
+    lessonsByCourse.set(courseId, list);
+    const course = courses.find((item) => item.id === courseId);
+    if (course) course.lessonsCount = list.length;
+  },
+
   async createQuiz(
     courseId: string,
     payload: { title: string; description: string; passingScore: number; questions: NewQuestion[] },
