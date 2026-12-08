@@ -4,6 +4,7 @@ import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
 import { Logo } from './Logo';
 import { LanguageSwitch } from './LanguageSwitch';
+import { NotificationBell, NotificationToast } from './NotificationBell';
 import { Button, LinkButton } from './ui/Button';
 
 function navClass({ isActive }: { isActive: boolean }): string {
@@ -73,6 +74,7 @@ export function Layout() {
             ) : (
               <span className="h-9 w-20" />
             )}
+            {status === 'signed-in' && user ? <NotificationBell /> : null}
           </div>
         </div>
 
@@ -97,6 +99,8 @@ export function Layout() {
           <p className="max-w-md text-[12.5px] leading-6 text-ink-400">{t('footer.body')}</p>
         </div>
       </footer>
+
+      <NotificationToast />
     </div>
   );
 }
