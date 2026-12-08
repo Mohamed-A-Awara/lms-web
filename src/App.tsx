@@ -17,6 +17,7 @@ import { Register } from './pages/Register';
 import { Teach } from './pages/Teach';
 import { TeachCourse } from './pages/TeachCourse';
 import { TeachNew } from './pages/TeachNew';
+import { VerifyCertificate } from './pages/VerifyCertificate';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { status } = useAuth();
@@ -58,6 +59,7 @@ export default function App() {
         <Route path="quizzes/:quizId" element={<QuizPage />} />
         <Route path="login" element={<Login />} />
         <Route path="register" element={<Register />} />
+        <Route path="verify/:code" element={<VerifyCertificate />} />
         <Route
           path="dashboard"
           element={
