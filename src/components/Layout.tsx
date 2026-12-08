@@ -29,12 +29,12 @@ export function Layout() {
   return (
     <div className="flex min-h-screen flex-col">
       {isDemo ? (
-        <div className="border-b border-brand-100 bg-brand-50/70">
+        <div className="border-b border-brand-100 bg-brand-50/70 print:hidden">
           <p className="shell py-2 text-center text-[12px] text-brand-700">{t('banner.demo')}</p>
         </div>
       ) : null}
 
-      <header className="sticky top-0 z-30 border-b border-line/80 bg-canvas/85 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-line/80 bg-canvas/85 backdrop-blur print:hidden">
         <div className="shell flex h-16 items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-6">
             <Logo />
@@ -64,7 +64,8 @@ export function Layout() {
               </>
             ) : status === 'signed-out' ? (
               <>
-                <LinkButton to="/login" variant="ghost" size="sm">
+                {/* The register page links to sign-in, so the phone header keeps one action. */}
+                <LinkButton to="/login" variant="ghost" size="sm" className="hidden sm:inline-flex">
                   {t('nav.signIn')}
                 </LinkButton>
                 <LinkButton to="/register" variant="primary" size="sm">
@@ -91,7 +92,7 @@ export function Layout() {
         <Outlet />
       </main>
 
-      <footer className="border-t border-line/80">
+      <footer className="border-t border-line/80 print:hidden">
         <div className="shell flex flex-col gap-4 py-10 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <Logo />
