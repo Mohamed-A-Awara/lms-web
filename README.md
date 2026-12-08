@@ -87,6 +87,31 @@ is sent, so the failure shows up next to the field.
 In the demo the file is not stored: `demo.ts` keeps the name, size and type, which is
 enough to exercise the screens.
 
+## Live notifications
+
+The bell in the header is fed by a Socket.IO connection to the same origin as
+`VITE_API_URL`, handshaking with the access token:
+
+```ts
+io(apiBaseUrl, { auth: { token: accessToken } })
+```
+
+One provider (`src/lib/notifications.tsx`) owns the socket, the list and the
+unread count. It connects only while someone is signed in, disconnects on sign
+out, and re-handshakes with a fresh token when the server rejects the current
+one. Components read from the provider and never touch the transport.
+
+Four events arrive on the `notification` channel: `assignment.created`,
+`submission.received`, `submission.graded` and `order.confirmed`. Each payload's
+`data` is typed per event, so a row builds its own sentence from the dictionary
+instead of guessing at the shape. The list also loads from
+`GET /notifications?limit=20` on sign-in, and rows mark themselves read through
+`POST /notifications/:id/read` or `POST /notifications/read-all`.
+
+Demo mode has no server, so the demo actions that would trigger an event in
+production (confirming an order, grading a submission, creating an assignment)
+push into the same list. Same provider, same components, same toast.
+
 ## How the API layer is put together
 
 `src/lib/api.ts` defines one `Client` interface. Two implementations satisfy it: an HTTP
@@ -121,12 +146,12 @@ a change on the server is a change in one place.
 
 ```
 src/
-  components/    layout, language switch, course card, assignments, small UI primitives
-  lib/           api client, auth, i18n + dictionaries, payment methods, types, demo data
+  components/    layout, language switch, notification bell, course card, assignments, UI primitives
+  lib/           api client, auth, i18n + dictionaries, notifications, types, demo data
   pages/         landing, catalog, course, quiz, dashboard, orders, teaching, admin, auth
 ```
 
 ## Next
 
-A real payment provider behind the same order table, a download link for submitted files,
-and an email when an assignment is graded.
+A real payment provider behind the same order table, and an email mirror of the in-app
+notifications for people who are not looking at the tab.
