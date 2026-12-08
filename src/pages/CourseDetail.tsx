@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
@@ -28,6 +28,18 @@ export function CourseDetail() {
     () => (signedIn ? api.myOrders() : Promise.resolve([] as Order[])),
     [signedIn],
   );
+
+  /* A notification can point at this page's assignments; land on them once the
+     panel exists rather than at the top of the course. */
+  const [params] = useSearchParams();
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (jumped.current || params.get('tab') !== 'assignments') return;
+    const target = document.getElementById('assignments');
+    if (!target) return;
+    jumped.current = true;
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [params, enrollments.data]);
 
   const [openLesson, setOpenLesson] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -256,7 +268,7 @@ export function CourseDetail() {
           </div>
 
           {signedIn && enrollment ? (
-            <div className="mt-12">
+            <div className="mt-12 scroll-mt-24" id="assignments">
               <AssignmentsPanel courseId={courseId} canSubmit={!isOwner} />
             </div>
           ) : null}
