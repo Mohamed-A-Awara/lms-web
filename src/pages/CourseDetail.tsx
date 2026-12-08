@@ -4,9 +4,10 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
 import { usePaymentMethods } from '@/lib/usePaymentMethods';
-import type { Course, Enrollment, Order, PaymentMethod } from '@/lib/types';
+import type { Certificate, Course, Enrollment, Order, PaymentMethod } from '@/lib/types';
 import { useAsync } from '@/lib/useAsync';
 import { AssignmentsPanel } from '@/components/AssignmentsPanel';
+import { CertificateReady } from '@/components/CertificateCard';
 import { Badge } from '@/components/ui/Badge';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Progress } from '@/components/ui/Progress';
@@ -26,6 +27,10 @@ export function CourseDetail() {
   );
   const orders = useAsync(
     () => (signedIn ? api.myOrders() : Promise.resolve([] as Order[])),
+    [signedIn],
+  );
+  const certificates = useAsync(
+    () => (signedIn ? api.myCertificates() : Promise.resolve([] as Certificate[])),
     [signedIn],
   );
 
@@ -82,6 +87,8 @@ export function CourseDetail() {
     try {
       await api.toggleLesson(courseId, lessonId);
       enrollments.reload();
+      /* Finishing the last lesson issues the certificate server-side. */
+      certificates.reload();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : t('common.somethingWrong'));
     } finally {
@@ -126,6 +133,17 @@ export function CourseDetail() {
     />
   );
 
+  const myCertificate = (certificates.data ?? []).find((row) => row.courseId === courseId) ?? null;
+
+  const certificateCard =
+    enrollment && !isOwner && myCertificate ? (
+      <CertificateReady certificate={myCertificate} />
+    ) : enrollment && !isOwner && progress === 100 ? (
+      <div className="rounded-2xl border border-dashed border-line bg-white px-5 py-4">
+        <p className="text-[12.5px] leading-6 text-ink-500">{t('cert.ready.pending')}</p>
+      </div>
+    ) : null;
+
   return (
     <div className="shell py-12">
       <Link to="/courses" className="text-[13px] text-ink-400 hover:text-ink-700">
@@ -158,7 +176,10 @@ export function CourseDetail() {
             {t('course.by', { name: data.instructorName })}
           </p>
 
-          <div className="mt-6 lg:hidden">{accessPanel}</div>
+          <div className="mt-6 space-y-4 lg:hidden">
+            {accessPanel}
+            {certificateCard}
+          </div>
 
           <div className="mt-10">
             <div className="flex items-baseline justify-between">
@@ -276,6 +297,7 @@ export function CourseDetail() {
 
         <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
           <div className="hidden lg:block">{accessPanel}</div>
+          {certificateCard ? <div className="hidden lg:block">{certificateCard}</div> : null}
 
           <div className="rounded-2xl border border-line bg-white p-6 shadow-card">
             <h2 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-400">
