@@ -3,6 +3,7 @@ import type {
   AdminOverview,
   AdminUserRow,
   Assignment,
+  AppNotification,
   AssignmentFile,
   AssignmentView,
   Attempt,
@@ -811,6 +812,82 @@ function requireSession(): User {
   return session;
 }
 
+/* Live notifications in demo mode. The socket does not exist here, so the demo
+   actions below push into this same list and the provider renders them exactly
+   as it would a real payload. */
+const notifications: AppNotification[] = [
+  {
+    id: 'nt-1',
+    type: 'assignment.created',
+    data: {
+      assignmentId: 'as-1',
+      courseId: 'c-react',
+      courseTitle: 'Modern React, from the ground up',
+      title: 'Component boundaries',
+      dueAt: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+    },
+    read: false,
+    createdAt: new Date(Date.now() - 4 * 60_000).toISOString(),
+  },
+  {
+    id: 'nt-2',
+    type: 'submission.received',
+    data: {
+      assignmentId: 'as-1',
+      courseId: 'c-react',
+      assignmentTitle: 'Component boundaries',
+      studentName: 'Yara Mansour',
+      fileName: 'component-boundaries.pdf',
+    },
+    read: false,
+    createdAt: new Date(Date.now() - 26 * 60_000).toISOString(),
+  },
+  {
+    id: 'nt-3',
+    type: 'order.confirmed',
+    data: {
+      purchaseId: 'o-2',
+      reference: 'NL-9QW3XD',
+      courseId: 'c-node',
+      courseTitle: 'Node.js APIs that hold up in production',
+    },
+    read: true,
+    createdAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+  },
+  {
+    id: 'nt-4',
+    type: 'submission.graded',
+    data: {
+      assignmentId: 'as-3',
+      assignmentTitle: 'Ship the app',
+      grade: 18,
+      maxPoints: 20,
+      feedback: 'Clean deploy, the README made it easy to check.',
+    },
+    read: true,
+    createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+  },
+];
+
+const notificationListeners = new Set<(notification: AppNotification) => void>();
+
+let notificationSeq = 100;
+
+function pushNotification(notification: AppNotification): void {
+  notifications.unshift(notification);
+  notificationListeners.forEach((listener) => listener(notification));
+}
+
+/** The provider subscribes here in demo mode; a no-op in a real build. */
+export function subscribeDemoNotifications(
+  listener: (notification: AppNotification) => void,
+): () => void {
+  notificationListeners.add(listener);
+  return () => {
+    notificationListeners.delete(listener);
+  };
+}
+
 export const demo = {
   async signInAs(role: Role): Promise<User> {
     await delay(180);
@@ -1238,6 +1315,19 @@ export const demo = {
       createdAt: new Date().toISOString(),
     };
     assignments.push(created);
+    pushNotification({
+      id: `nt-${(notificationSeq += 1)}`,
+      type: 'assignment.created',
+      data: {
+        assignmentId: created.id,
+        courseId,
+        courseTitle: course.title,
+        title: created.title,
+        dueAt: created.dueAt,
+      },
+      read: false,
+      createdAt: new Date().toISOString(),
+    });
     return created;
   },
 
@@ -1258,7 +1348,44 @@ export const demo = {
     row.grade = input.grade;
     row.feedback = input.feedback;
     row.gradedAt = new Date().toISOString();
+    const assignment = assignments.find((item) => item.id === row.assignmentId);
+    pushNotification({
+      id: `nt-${(notificationSeq += 1)}`,
+      type: 'submission.graded',
+      data: {
+        assignmentId: row.assignmentId,
+        assignmentTitle: assignment?.title ?? '',
+        grade: input.grade,
+        maxPoints: assignment?.points ?? 0,
+        feedback: input.feedback,
+      },
+      read: false,
+      createdAt: new Date().toISOString(),
+    });
     return row;
+  },
+
+  /* Notifications */
+
+  async notifications(limit = 20): Promise<{ items: AppNotification[]; unread: number }> {
+    await delay(120);
+    return {
+      items: notifications.slice(0, limit),
+      unread: notifications.filter((row) => !row.read).length,
+    };
+  },
+
+  async markNotificationRead(id: string): Promise<void> {
+    await delay(60);
+    const row = notifications.find((item) => item.id === id);
+    if (row) row.read = true;
+  },
+
+  async markAllNotificationsRead(): Promise<void> {
+    await delay(80);
+    notifications.forEach((row) => {
+      row.read = true;
+    });
   },
 
   /* Admin */
@@ -1344,6 +1471,18 @@ export const demo = {
         enrolledAt: new Date().toISOString(),
       });
     }
+    pushNotification({
+      id: `nt-${(notificationSeq += 1)}`,
+      type: 'order.confirmed',
+      data: {
+        purchaseId: order.id,
+        reference: order.reference,
+        courseId: order.courseId,
+        courseTitle: order.courseTitle,
+      },
+      read: false,
+      createdAt: new Date().toISOString(),
+    });
     return order;
   },
 };
