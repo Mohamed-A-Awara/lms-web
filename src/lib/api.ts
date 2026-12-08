@@ -1,6 +1,7 @@
 import { demo } from './demo';
 import type {
   AdminCourseRow,
+  AppNotification,
   AdminOverview,
   AdminTotals,
   AdminUserRow,
@@ -28,6 +29,9 @@ import type {
 export const isDemo = import.meta.env.VITE_DEMO_MODE === 'true';
 
 const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+
+/** The socket connects to the same origin the REST calls use. */
+export const apiBaseUrl = API_URL;
 
 const TOKEN_KEY = 'northlight.token';
 
@@ -277,6 +281,16 @@ function toAssignmentView(raw: Json): AssignmentView {
   };
 }
 
+function toNotification(raw: Json): AppNotification {
+  return {
+    id: idOf(raw.id ?? raw._id),
+    type: raw.type,
+    data: raw.data ?? {},
+    read: Boolean(raw.read),
+    createdAt: String(raw.createdAt ?? new Date().toISOString()),
+  } as unknown as AppNotification;
+}
+
 const sumAmount = (rows: Json[]): { count: number; amount: number } => ({
   count: Number(rows[0]?.count ?? 0),
   amount: Number(rows[0]?.amount ?? 0),
@@ -323,6 +337,11 @@ export interface Client {
   submissionsFor(assignmentId: string): Promise<Submission[]>;
   downloadSubmission(submissionId: string, fileName: string): Promise<Blob>;
   gradeSubmission(submissionId: string, input: { grade: number; feedback: string }): Promise<Submission>;
+  /* Notifications */
+  accessToken(): string | null;
+  notifications(limit?: number): Promise<{ items: AppNotification[]; unread: number }>;
+  markNotificationRead(id: string): Promise<void>;
+  markAllNotificationsRead(): Promise<void>;
   /* Admin */
   adminOverview(): Promise<AdminOverview>;
   adminUpdateRole(userId: string, role: Role): Promise<void>;
@@ -331,6 +350,8 @@ export interface Client {
 }
 
 const httpClient: Client = {
+  accessToken: () => readToken(),
+
   async register(input) {
     const raw = await request<Json>('/auth/register', { method: 'POST', body: input });
     const token = String(raw.accessToken ?? '');
@@ -546,6 +567,22 @@ const httpClient: Client = {
     );
   },
 
+  /* Notifications */
+
+  async notifications(limit = 20) {
+    const raw = await request<Json>(`/notifications?limit=${limit}`);
+    const items = Array.isArray(raw.items) ? (raw.items as Json[]) : [];
+    return { items: items.map(toNotification), unread: Number(raw.unread ?? 0) };
+  },
+
+  async markNotificationRead(id) {
+    await request(`/notifications/${id}/read`, { method: 'POST' });
+  },
+
+  async markAllNotificationsRead() {
+    await request('/notifications/read-all', { method: 'POST' });
+  },
+
   /* Admin: three reads behind one call, so a screen refresh is one action. */
 
   async adminOverview() {
@@ -664,6 +701,10 @@ const demoClient: Client = {
       type: 'text/plain',
     }),
   gradeSubmission: (submissionId, input) => demo.gradeSubmission(submissionId, input),
+  accessToken: () => (isDemo ? 'demo' : readToken()),
+  notifications: (limit) => demo.notifications(limit),
+  markNotificationRead: (id) => demo.markNotificationRead(id),
+  markAllNotificationsRead: () => demo.markAllNotificationsRead(),
   adminOverview: () => demo.adminOverview(),
   adminUpdateRole: (userId, role) => demo.adminUpdateRole(userId, role),
   adminConfirmOrder: (orderId) => demo.adminConfirmOrder(orderId),
