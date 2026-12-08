@@ -15,11 +15,13 @@ import type {
   Course,
   Enrollment,
   Lesson,
-  NewQuestion,
   Order,
   PaymentMethod,
   PaymentMethodOption,
+  Question,
   Quiz,
+  QuizAttempt,
+  QuizInput,
   QuizStats,
   QuizSummary,
   Role,
@@ -171,8 +173,21 @@ function toEnrollment(raw: Json): Enrollment {
   };
 }
 
+function toAttemptAnswer(raw: Json) {
+  return {
+    questionId: idOf(raw.question ?? raw.questionId),
+    selectedIndex:
+      typeof raw.selectedIndex === 'number' ? raw.selectedIndex : raw.selectedIndex === null ? null : null,
+    correctIndex: Number(raw.correctIndex ?? -1),
+    correct: Boolean(raw.correct),
+  };
+}
+
 function toAttempt(raw: Json): Attempt {
   const student = raw.student ? obj(raw.student) : null;
+  const review = Array.isArray(raw.review) ? raw.review.map((item) => toAttemptAnswer(obj(item))) : undefined;
+  const startedAt = String(raw.startedAt ?? raw.createdAt ?? new Date().toISOString());
+  const submittedAt = raw.submittedAt ? String(raw.submittedAt) : null;
   return {
     id: idOf(raw.id ?? raw._id),
     quizId: idOf(raw.quiz ?? raw.quizId),
@@ -180,10 +195,34 @@ function toAttempt(raw: Json): Attempt {
     totalPoints: Number(raw.totalPoints ?? 0),
     percentage: Number(raw.percentage ?? 0),
     passed: Boolean(raw.passed),
-    createdAt: String(raw.createdAt ?? new Date().toISOString()),
+    startedAt,
+    submittedAt,
+    createdAt: String(raw.createdAt ?? submittedAt ?? startedAt),
+    expired: Boolean(raw.expired),
     student: student
       ? { id: idOf(student.id ?? student._id), name: String(student.name ?? ''), email: String(student.email ?? '') }
       : undefined,
+    review,
+  };
+}
+
+function toQuizAttempt(raw: Json): QuizAttempt {
+  const startedAt = String(raw.startedAt ?? new Date().toISOString());
+  const answers = Array.isArray(raw.answers)
+    ? raw.answers.map((item) => {
+        const answer = obj(item);
+        return {
+          questionId: idOf(answer.question ?? answer.questionId),
+          selectedIndex: Number(answer.selectedIndex ?? 0),
+        };
+      })
+    : [];
+  return {
+    id: idOf(raw.id ?? raw._id),
+    quizId: idOf(raw.quiz ?? raw.quizId),
+    startedAt,
+    expiresAt: String(raw.expiresAt ?? startedAt),
+    answers,
   };
 }
 
@@ -195,12 +234,15 @@ function toQuiz(raw: Json): Quiz {
     title: String(raw.title ?? ''),
     description: String(raw.description ?? ''),
     passingScore: Number(raw.passingScore ?? 70),
+    timeLimitMinutes: Number(raw.timeLimitMinutes ?? 0),
     questions: questions.map((item) => {
       const question = obj(item);
+      const type = question.type === 'true_false' ? 'true_false' : 'multiple_choice';
       return {
         id: idOf(question.id ?? question._id),
-        text: String(question.text ?? ''),
-        options: (question.options as string[]) ?? [],
+        type: type as Question['type'],
+        prompt: String(question.prompt ?? question.text ?? ''),
+        options: ((question.options as unknown[]) ?? []).map((option) => String(option)),
         points: Number(question.points ?? 1),
         correctIndex: typeof question.correctIndex === 'number' ? question.correctIndex : undefined,
       };
@@ -319,10 +361,9 @@ export interface Client {
   createCourse(input: { title: string; description: string; price?: number }): Promise<Course>;
   updateCourseStatus(courseId: string, status: Course['status']): Promise<void>;
   addLesson(courseId: string, input: { title: string; content: string }): Promise<void>;
-  createQuiz(
-    courseId: string,
-    payload: { title: string; description: string; passingScore: number; questions: NewQuestion[] },
-  ): Promise<void>;
+  createQuiz(courseId: string, payload: QuizInput): Promise<Quiz>;
+  updateQuiz(quizId: string, payload: QuizInput): Promise<Quiz>;
+  deleteQuiz(quizId: string): Promise<void>;
   getCourse(id: string): Promise<Course>;
   myEnrollments(): Promise<Enrollment[]>;
   enroll(courseId: string): Promise<void>;
@@ -330,7 +371,13 @@ export interface Client {
   courseRoster(courseId: string): Promise<RosterRow[]>;
   listCourseQuizzes(courseId: string): Promise<QuizSummary[]>;
   getQuiz(id: string): Promise<Quiz>;
-  submitAttempt(quizId: string, answers: Array<{ questionId: string; selectedIndex: number }>): Promise<Attempt>;
+  /** Opens an attempt, or hands back the one already open with its original deadline. */
+  startAttempt(quizId: string): Promise<QuizAttempt>;
+  submitAttempt(
+    quizId: string,
+    attemptId: string,
+    answers: Array<{ questionId: string; selectedIndex: number }>,
+  ): Promise<Attempt>;
   myAttempts(quizId: string): Promise<Attempt[]>;
   quizAttempts(quizId: string): Promise<Attempt[]>;
   quizStats(courseId: string): Promise<QuizStats>;
@@ -422,7 +469,15 @@ const httpClient: Client = {
   },
 
   async createQuiz(courseId, payload) {
-    await request(`/courses/${courseId}/quizzes`, { method: 'POST', body: payload });
+    return toQuiz(await request<Json>(`/courses/${courseId}/quizzes`, { method: 'POST', body: payload }));
+  },
+
+  async updateQuiz(quizId, payload) {
+    return toQuiz(await request<Json>(`/quizzes/${quizId}`, { method: 'PATCH', body: payload }));
+  },
+
+  async deleteQuiz(quizId) {
+    await request(`/quizzes/${quizId}`, { method: 'DELETE' });
   },
 
   async getCourse(id) {
@@ -468,6 +523,7 @@ const httpClient: Client = {
       id: idOf(row.id ?? row._id),
       title: String(row.title ?? ''),
       passingScore: Number(row.passingScore ?? 70),
+      timeLimitMinutes: Number(row.timeLimitMinutes ?? 0),
       questionsCount: Number(row.questionsCount ?? (row.questions as unknown[] | undefined)?.length ?? 0),
     }));
   },
@@ -476,8 +532,17 @@ const httpClient: Client = {
     return toQuiz(await request<Json>(`/quizzes/${id}`));
   },
 
-  async submitAttempt(quizId, answers) {
-    return toAttempt(await request<Json>(`/quizzes/${quizId}/attempts`, { method: 'POST', body: { answers } }));
+  async startAttempt(quizId) {
+    return toQuizAttempt(await request<Json>(`/quizzes/${quizId}/attempts`, { method: 'POST' }));
+  },
+
+  async submitAttempt(quizId, attemptId, answers) {
+    return toAttempt(
+      await request<Json>(`/quizzes/${quizId}/attempts/${attemptId}/submit`, {
+        method: 'POST',
+        body: { answers },
+      }),
+    );
   },
 
   async myAttempts(quizId) {
@@ -713,9 +778,9 @@ const demoClient: Client = {
   createCourse: (input) => demo.createCourse(input),
   updateCourseStatus: (courseId, status) => demo.updateCourseStatus(courseId, status),
   addLesson: (courseId, input) => demo.addLesson(courseId, input),
-  createQuiz: async (courseId, payload) => {
-    await demo.createQuiz(courseId, payload);
-  },
+  createQuiz: (courseId, payload) => demo.createQuiz(courseId, payload),
+  updateQuiz: (quizId, payload) => demo.updateQuiz(quizId, payload),
+  deleteQuiz: (quizId) => demo.deleteQuiz(quizId),
   getCourse: (id) => demo.getCourse(id),
   myEnrollments: () => demo.myEnrollments(),
   enroll: (courseId) => demo.enroll(courseId),
@@ -723,7 +788,8 @@ const demoClient: Client = {
   courseRoster: (courseId) => demo.courseRoster(courseId),
   listCourseQuizzes: (courseId) => demo.listCourseQuizzes(courseId),
   getQuiz: (id) => demo.getQuiz(id),
-  submitAttempt: (quizId, answers) => demo.submitAttempt(quizId, answers),
+  startAttempt: (quizId) => demo.startAttempt(quizId),
+  submitAttempt: (quizId, attemptId, answers) => demo.submitAttempt(quizId, attemptId, answers),
   myAttempts: (quizId) => demo.myAttempts(quizId),
   quizAttempts: (quizId) => demo.quizAttempts(quizId),
   quizStats: (courseId) => demo.quizStats(courseId),
