@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { AuthProvider } from './lib/auth';
 import { I18nProvider } from './lib/i18n';
+import { NotificationsProvider } from './lib/notifications';
 import './index.css';
 
 const container = document.getElementById('root');
@@ -14,7 +15,9 @@ createRoot(container).render(
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <I18nProvider>
         <AuthProvider>
-          <App />
+          <NotificationsProvider>
+            <App />
+          </NotificationsProvider>
         </AuthProvider>
       </I18nProvider>
     </BrowserRouter>
