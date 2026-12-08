@@ -3,6 +3,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
 import { useAsync } from '@/lib/useAsync';
+import { CertificateTile } from '@/components/CertificateCard';
 import { Badge } from '@/components/ui/Badge';
 import { LinkButton } from '@/components/ui/Button';
 import { Progress } from '@/components/ui/Progress';
@@ -14,6 +15,8 @@ export function Dashboard() {
   const { t, tn, dueState, dateTime } = useI18n();
   const enrollments = useAsync(() => api.myEnrollments(), []);
   const due = useAsync(() => api.upcomingAssignments(), []);
+  const certificates = useAsync(() => api.myCertificates(), []);
+  const certRows = certificates.data ?? [];
 
   const rows = enrollments.data ?? [];
   const lessonsDone = rows.reduce((sum, row) => sum + row.completedLessonIds.length, 0);
@@ -150,6 +153,32 @@ export function Dashboard() {
           </div>
         </aside>
       </div>
+
+
+      <section className="mt-14">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className="text-[15px] font-semibold text-ink-950">{t('cert.title')}</h2>
+          <p className="text-[12.5px] text-ink-400">{t('cert.body')}</p>
+        </div>
+
+        {certificates.loading ? (
+          <p className="mt-4 text-[13px] text-ink-400">{t('common.loading')}</p>
+        ) : certificates.error ? (
+          <div className="mt-4">
+            <ErrorState message={certificates.error} onRetry={certificates.reload} />
+          </div>
+        ) : certRows.length === 0 ? (
+          <div className="mt-4">
+            <EmptyState title={t('cert.empty.title')} body={t('cert.empty.body')} />
+          </div>
+        ) : (
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {certRows.map((certificate) => (
+              <CertificateTile key={certificate.id} certificate={certificate} />
+            ))}
+          </div>
+        )}
+      </section>
 
       {user && user.role !== 'student' ? (
         <div className="mt-12 rounded-2xl border border-brand-100 bg-brand-50/60 p-6">
