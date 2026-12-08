@@ -1,15 +1,27 @@
 import { demo } from './demo';
 import type {
+  AdminCourseRow,
+  AdminOverview,
+  AdminTotals,
+  AdminUserRow,
+  Assignment,
+  AssignmentFile,
+  AssignmentView,
   Attempt,
   AuthResult,
   Course,
   Enrollment,
   Lesson,
   NewQuestion,
+  Order,
+  PaymentMethod,
+  PaymentMethodOption,
   Quiz,
   QuizStats,
   QuizSummary,
+  Role,
   RosterRow,
+  Submission,
   User,
 } from './types';
 
@@ -48,18 +60,15 @@ function writeToken(token: string | null): void {
 
 type Json = Record<string, unknown>;
 
-async function request<T>(
-  path: string,
-  options: { method?: string; body?: unknown } = {},
-): Promise<T> {
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   const token = readToken();
   const response = await fetch(`${API_URL}/api${path}`, {
-    method: options.method ?? 'GET',
+    ...init,
     headers: {
-      'Content-Type': 'application/json',
+      ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init.headers ?? {}),
     },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
 
   if (response.status === 204) return undefined as T;
@@ -79,8 +88,16 @@ async function request<T>(
   return payload as T;
 }
 
+async function request<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+  return send<T>(path, {
+    method: options.method ?? 'GET',
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  });
+}
+
 /* The API returns Mongo documents. Normalise once, here, so no component has to
-   know about `_id` or a populated-vs-id instructor field. */
+   know about `_id`, a populated-vs-id instructor field, or the API's own field
+   names (`description`/`maxPoints` on an assignment, `course` on an order). */
 
 const idOf = (value: unknown): string => {
   if (typeof value === 'string') return value;
@@ -92,6 +109,8 @@ const idOf = (value: unknown): string => {
   }
   return '';
 };
+
+const obj = (value: unknown): Json => (value && typeof value === 'object' ? (value as Json) : {});
 
 function toUser(raw: Json): User {
   return {
@@ -117,7 +136,9 @@ function toCourse(raw: Json): Course {
     instructor && typeof instructor === 'object'
       ? String((instructor as Json).name ?? '')
       : String(raw.instructorName ?? 'Instructor');
-  const lessons = Array.isArray(raw.lessons) ? raw.lessons.map((item) => toLesson(item as Json)) : undefined;
+  const lessons = Array.isArray(raw.lessons)
+    ? raw.lessons.map((item) => toLesson(obj(item)))
+    : undefined;
 
   return {
     id: idOf(raw.id ?? raw._id),
@@ -127,6 +148,8 @@ function toCourse(raw: Json): Course {
     instructorName,
     lessonsCount: Number(raw.lessonsCount ?? lessons?.length ?? 0),
     lessons,
+    price: Number(raw.price ?? 0),
+    currency: String(raw.currency ?? 'EGP'),
     createdAt: String(raw.createdAt ?? new Date().toISOString()),
   };
 }
@@ -135,7 +158,7 @@ function toEnrollment(raw: Json): Enrollment {
   const completed = (raw.completedLessons ?? raw.completedLessonIds ?? []) as unknown[];
   return {
     id: idOf(raw.id ?? raw._id),
-    course: toCourse((raw.course ?? {}) as Json),
+    course: toCourse(obj(raw.course)),
     completedLessonIds: completed.map((item) => idOf(item)),
     progress: Number(raw.progress ?? 0),
     enrolledAt: String(raw.enrolledAt ?? raw.createdAt ?? new Date().toISOString()),
@@ -143,7 +166,7 @@ function toEnrollment(raw: Json): Enrollment {
 }
 
 function toAttempt(raw: Json): Attempt {
-  const student = raw.student as Json | undefined;
+  const student = raw.student ? obj(raw.student) : null;
   return {
     id: idOf(raw.id ?? raw._id),
     quizId: idOf(raw.quiz ?? raw.quizId),
@@ -152,7 +175,9 @@ function toAttempt(raw: Json): Attempt {
     percentage: Number(raw.percentage ?? 0),
     passed: Boolean(raw.passed),
     createdAt: String(raw.createdAt ?? new Date().toISOString()),
-    student: student ? { id: idOf(student.id ?? student._id), name: String(student.name ?? ''), email: String(student.email ?? '') } : undefined,
+    student: student
+      ? { id: idOf(student.id ?? student._id), name: String(student.name ?? ''), email: String(student.email ?? '') }
+      : undefined,
   };
 }
 
@@ -165,18 +190,97 @@ function toQuiz(raw: Json): Quiz {
     description: String(raw.description ?? ''),
     passingScore: Number(raw.passingScore ?? 70),
     questions: questions.map((item) => {
-      const question = item as Json;
+      const question = obj(item);
       return {
         id: idOf(question.id ?? question._id),
         text: String(question.text ?? ''),
         options: (question.options as string[]) ?? [],
         points: Number(question.points ?? 1),
-        correctIndex:
-          typeof question.correctIndex === 'number' ? question.correctIndex : undefined,
+        correctIndex: typeof question.correctIndex === 'number' ? question.correctIndex : undefined,
       };
     }),
   };
 }
+
+function toPaymentMethod(raw: Json): PaymentMethodOption {
+  const name = obj(raw.name);
+  const instructions = obj(raw.instructions);
+  return {
+    code: String(raw.code ?? 'other') as PaymentMethod,
+    name: { en: String(name.en ?? ''), ar: String(name.ar ?? '') },
+    instructions: { en: String(instructions.en ?? ''), ar: String(instructions.ar ?? '') },
+  };
+}
+
+function toOrder(raw: Json): Order {
+  const course = obj(raw.course);
+  const student = obj(raw.student);
+  return {
+    id: idOf(raw.id ?? raw._id),
+    reference: String(raw.reference ?? ''),
+    courseId: idOf(raw.course ?? raw.courseId),
+    courseTitle: String(course.title ?? raw.courseTitle ?? ''),
+    studentId: idOf(raw.student ?? raw.studentId),
+    studentName: String(student.name ?? raw.studentName ?? ''),
+    amount: Number(raw.amount ?? 0),
+    currency: String(raw.currency ?? 'EGP'),
+    method: (raw.method as PaymentMethod) ?? 'other',
+    status: (raw.status as Order['status']) ?? 'pending',
+    note: String(raw.note ?? ''),
+    createdAt: String(raw.createdAt ?? new Date().toISOString()),
+    paidAt: raw.paidAt ? String(raw.paidAt) : null,
+  };
+}
+
+function toSubmission(raw: Json): Submission {
+  const student = obj(raw.student);
+  const file = obj(raw.file);
+  return {
+    id: idOf(raw.id ?? raw._id),
+    assignmentId: idOf(raw.assignment ?? raw.assignmentId),
+    studentId: idOf(raw.student ?? raw.studentId),
+    studentName: String(student.name ?? raw.studentName ?? ''),
+    fileName: String(raw.fileName ?? file.originalName ?? file.name ?? ''),
+    fileSize: Number(raw.fileSize ?? file.size ?? 0),
+    fileType: String(raw.fileType ?? file.mimeType ?? file.mimetype ?? ''),
+    note: String(raw.note ?? ''),
+    submittedAt: String(raw.submittedAt ?? raw.createdAt ?? new Date().toISOString()),
+    grade: typeof raw.grade === 'number' ? raw.grade : null,
+    feedback: raw.feedback ? String(raw.feedback) : null,
+    gradedAt: raw.gradedAt ? String(raw.gradedAt) : null,
+  };
+}
+
+function toAssignment(raw: Json): Assignment {
+  const course = obj(raw.course);
+  return {
+    id: idOf(raw.id ?? raw._id),
+    courseId: idOf(raw.course ?? raw.courseId),
+    courseTitle: String(course.title ?? raw.courseTitle ?? ''),
+    title: String(raw.title ?? ''),
+    instructions: String(raw.description ?? raw.instructions ?? ''),
+    dueAt: String(raw.dueAt ?? raw.dueDate ?? new Date().toISOString()),
+    points: Number(raw.maxPoints ?? raw.points ?? 10),
+    createdAt: String(raw.createdAt ?? new Date().toISOString()),
+  };
+}
+
+function toAssignmentView(raw: Json): AssignmentView {
+  const submissions = Array.isArray(raw.submissions) ? raw.submissions.map((row) => toSubmission(obj(row))) : [];
+  const submissionsCount = Number(raw.submissionsCount ?? submissions.length);
+  const gradedCount = Number(raw.gradedCount ?? submissions.filter((row) => row.grade !== null).length);
+  return {
+    ...toAssignment(raw),
+    submission: raw.submission ? toSubmission(obj(raw.submission)) : null,
+    submissionsCount,
+    ungradedCount: Math.max(0, submissionsCount - gradedCount),
+  };
+}
+
+const sumAmount = (rows: Json[]): { count: number; amount: number } => ({
+  count: Number(rows[0]?.count ?? 0),
+  amount: Number(rows[0]?.amount ?? 0),
+});
 
 export interface Client {
   register(input: { name: string; email: string; password: string; role: 'student' | 'instructor' }): Promise<AuthResult>;
@@ -185,7 +289,7 @@ export interface Client {
   logout(): Promise<void>;
   listCourses(search?: string): Promise<Course[]>;
   listMyCourses(): Promise<Course[]>;
-  createCourse(input: { title: string; description: string }): Promise<Course>;
+  createCourse(input: { title: string; description: string; price?: number }): Promise<Course>;
   updateCourseStatus(courseId: string, status: Course['status']): Promise<void>;
   addLesson(courseId: string, input: { title: string; content: string }): Promise<void>;
   createQuiz(
@@ -203,7 +307,27 @@ export interface Client {
   myAttempts(quizId: string): Promise<Attempt[]>;
   quizAttempts(quizId: string): Promise<Attempt[]>;
   quizStats(courseId: string): Promise<QuizStats>;
-  demoSignInAs?(role: 'student' | 'instructor'): Promise<User>;
+  /* Purchases */
+  paymentMethods(): Promise<PaymentMethodOption[]>;
+  myOrders(): Promise<Order[]>;
+  createOrder(courseId: string, input: { method: PaymentMethod; note: string }): Promise<Order>;
+  cancelOrder(orderId: string): Promise<Order>;
+  /* Assignments */
+  listAssignments(courseId: string): Promise<AssignmentView[]>;
+  upcomingAssignments(): Promise<AssignmentView[]>;
+  submitAssignment(assignmentId: string, input: { file: File; note: string }): Promise<Submission>;
+  createAssignment(
+    courseId: string,
+    input: { title: string; instructions: string; dueAt: string; points: number },
+  ): Promise<Assignment>;
+  submissionsFor(assignmentId: string): Promise<Submission[]>;
+  downloadSubmission(submissionId: string, fileName: string): Promise<Blob>;
+  gradeSubmission(submissionId: string, input: { grade: number; feedback: string }): Promise<Submission>;
+  /* Admin */
+  adminOverview(): Promise<AdminOverview>;
+  adminUpdateRole(userId: string, role: Role): Promise<void>;
+  adminConfirmOrder(orderId: string): Promise<Order>;
+  demoSignInAs?(role: Role): Promise<User>;
 }
 
 const httpClient: Client = {
@@ -211,19 +335,19 @@ const httpClient: Client = {
     const raw = await request<Json>('/auth/register', { method: 'POST', body: input });
     const token = String(raw.accessToken ?? '');
     writeToken(token);
-    return { accessToken: token, user: toUser((raw.user ?? {}) as Json) };
+    return { accessToken: token, user: toUser(obj(raw.user)) };
   },
 
   async login(input) {
     const raw = await request<Json>('/auth/login', { method: 'POST', body: input });
     const token = String(raw.accessToken ?? '');
     writeToken(token);
-    return { accessToken: token, user: toUser((raw.user ?? {}) as Json) };
+    return { accessToken: token, user: toUser(obj(raw.user)) };
   },
 
   async me() {
     const raw = await request<Json>('/auth/me');
-    return toUser(((raw.user ?? raw) as Json));
+    return toUser(obj(raw.user ?? raw));
   },
 
   async logout() {
@@ -294,7 +418,7 @@ const httpClient: Client = {
     const raw = await request<Json[] | Json>(`/courses/${courseId}/students`);
     const list = Array.isArray(raw) ? raw : ((raw.students ?? raw.items ?? []) as Json[]);
     return list.map((row) => ({
-      student: toUser((row.student ?? {}) as Json),
+      student: toUser(obj(row.student)),
       completedLessonIds: ((row.completedLessons ?? row.completedLessonIds ?? []) as unknown[]).map(idOf),
       progress: Number(row.progress ?? 0),
     }));
@@ -337,6 +461,153 @@ const httpClient: Client = {
       averagePercentage: Number(raw.averagePercentage ?? 0),
     };
   },
+
+  /* Purchases: the method list comes from the API, and so does the wording of
+     how to pay. The app never hard-codes a wallet number. */
+
+  async paymentMethods() {
+    const raw = await request<Json[]>('/purchases/methods');
+    return raw.map(toPaymentMethod);
+  },
+
+  async myOrders() {
+    const raw = await request<Json[]>('/purchases/me');
+    return raw.map(toOrder);
+  },
+
+  async createOrder(courseId, input) {
+    return toOrder(
+      await request<Json>(`/courses/${courseId}/purchase`, {
+        method: 'POST',
+        body: { method: input.method, note: input.note || undefined },
+      }),
+    );
+  },
+
+  async cancelOrder(orderId) {
+    return toOrder(await request<Json>(`/purchases/${orderId}/cancel`, { method: 'POST' }));
+  },
+
+  /* Assignments */
+
+  async listAssignments(courseId) {
+    const raw = await request<Json[]>(`/courses/${courseId}/assignments`);
+    return raw.map(toAssignmentView);
+  },
+
+  async upcomingAssignments() {
+    const raw = await request<Json[]>('/assignments/mine');
+    return raw.map(toAssignmentView);
+  },
+
+  async submitAssignment(assignmentId, input) {
+    const form = new FormData();
+    form.append('file', input.file);
+    if (input.note) form.append('note', input.note);
+    return toSubmission(
+      await send<Json>(`/assignments/${assignmentId}/submissions`, { method: 'POST', body: form }),
+    );
+  },
+
+  async createAssignment(courseId, input) {
+    return toAssignment(
+      await request<Json>(`/courses/${courseId}/assignments`, {
+        method: 'POST',
+        body: {
+          title: input.title,
+          description: input.instructions,
+          dueAt: input.dueAt,
+          maxPoints: input.points,
+        },
+      }),
+    );
+  },
+
+  async submissionsFor(assignmentId) {
+    const raw = await request<Json[]>(`/assignments/${assignmentId}/submissions`);
+    return raw.map(toSubmission);
+  },
+
+  async downloadSubmission(submissionId) {
+    const token = readToken();
+    const response = await fetch(`${API_URL}/api/submissions/${submissionId}/file`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!response.ok) throw new ApiError('Could not download the file', response.status);
+    return response.blob();
+  },
+
+  async gradeSubmission(submissionId, input) {
+    return toSubmission(
+      await request<Json>(`/submissions/${submissionId}/grade`, {
+        method: 'PATCH',
+        body: { grade: input.grade, feedback: input.feedback || undefined },
+      }),
+    );
+  },
+
+  /* Admin: three reads behind one call, so a screen refresh is one action. */
+
+  async adminOverview() {
+    const [overviewRaw, usersRaw, coursesRaw, purchasesRaw] = await Promise.all([
+      request<Json>('/admin/overview'),
+      request<Json>('/admin/users?limit=100'),
+      request<Json>('/admin/courses'),
+      request<Json[]>('/purchases'),
+    ]);
+
+    const usersBlock = obj(overviewRaw.users);
+    const byRole = obj(usersBlock.byRole);
+    const coursesBlock = obj(overviewRaw.courses);
+    const purchases = obj(overviewRaw.purchases);
+    const revenueRows = Array.isArray(overviewRaw.revenue) ? (overviewRaw.revenue as Json[]) : [];
+
+    const totals: AdminTotals = {
+      students: Number(byRole.student ?? 0),
+      instructors: Number(byRole.instructor ?? 0),
+      admins: Number(byRole.admin ?? 0),
+      courses: Number(coursesBlock.total ?? 0),
+      publishedCourses: Number(coursesBlock.published ?? 0),
+      lessons: Number(overviewRaw.lessons ?? 0),
+      enrollments: Number(overviewRaw.enrollments ?? 0),
+      assignments: Number(overviewRaw.assignments ?? 0),
+      submissions: Number(overviewRaw.submissions ?? 0),
+      quizzes: Number(overviewRaw.quizzes ?? 0),
+      pending: sumAmount([obj(purchases.pending)]),
+      paid: sumAmount([obj(purchases.paid)]),
+      cancelled: sumAmount([obj(purchases.cancelled)]),
+      refunded: sumAmount([obj(purchases.refunded)]),
+      revenue: revenueRows.reduce((sum, row) => sum + Number(row.amount ?? 0), 0),
+      currency: String(revenueRows[0]?.currency ?? 'EGP'),
+    };
+
+    const userRows = Array.isArray(usersRaw.users) ? (usersRaw.users as Json[]) : [];
+    const users: AdminUserRow[] = userRows.map((row) => ({
+      user: toUser(row),
+      joinedAt: String(row.joinedAt ?? row.createdAt ?? new Date().toISOString()),
+      enrollments: Number(row.enrollments ?? 0),
+      coursesTaught: Number(row.coursesTaught ?? 0),
+      purchases: Number(row.purchases ?? 0),
+    }));
+
+    const courseRows = Array.isArray(coursesRaw) ? coursesRaw : [];
+    const courses: AdminCourseRow[] = courseRows.map((row) => ({
+      course: toCourse(row),
+      students: Number(row.students ?? 0),
+      paidOrders: Number(row.paidOrders ?? 0),
+      revenue: Number(row.revenue ?? 0),
+    }));
+
+    return { totals, users, courses, orders: purchasesRaw.map(toOrder) };
+  },
+
+  async adminUpdateRole(userId, role) {
+    await request(`/admin/users/${userId}/role`, { method: 'PATCH', body: { role } });
+  },
+
+  async adminConfirmOrder(orderId) {
+    return toOrder(await request<Json>(`/purchases/${orderId}/confirm`, { method: 'POST' }));
+  },
 };
 
 const demoClient: Client = {
@@ -375,6 +646,27 @@ const demoClient: Client = {
   myAttempts: (quizId) => demo.myAttempts(quizId),
   quizAttempts: (quizId) => demo.quizAttempts(quizId),
   quizStats: (courseId) => demo.quizStats(courseId),
+  paymentMethods: () => demo.paymentMethods(),
+  myOrders: () => demo.myOrders(),
+  createOrder: (courseId, input) => demo.createOrder(courseId, input),
+  cancelOrder: (orderId) => demo.cancelOrder(orderId),
+  listAssignments: (courseId) => demo.listAssignments(courseId),
+  upcomingAssignments: () => demo.upcomingAssignments(),
+  submitAssignment: (assignmentId, input) =>
+    demo.submitAssignment(assignmentId, {
+      file: { name: input.file.name, size: input.file.size, type: input.file.type } satisfies AssignmentFile,
+      note: input.note,
+    }),
+  createAssignment: (courseId, input) => demo.createAssignment(courseId, input),
+  submissionsFor: (assignmentId) => demo.submissionsFor(assignmentId),
+  downloadSubmission: async (_submissionId, fileName) =>
+    new Blob([`The demo does not store the uploaded file. Its name was ${fileName}.`], {
+      type: 'text/plain',
+    }),
+  gradeSubmission: (submissionId, input) => demo.gradeSubmission(submissionId, input),
+  adminOverview: () => demo.adminOverview(),
+  adminUpdateRole: (userId, role) => demo.adminUpdateRole(userId, role),
+  adminConfirmOrder: (orderId) => demo.adminConfirmOrder(orderId),
   demoSignInAs: (role) => demo.signInAs(role),
 };
 
