@@ -33,7 +33,8 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          VITE_DEMO_MODE: 'true'
+          VITE_API_URL: https://lms-api-lac.vercel.app
+          VITE_DEMO_MODE: 'false'
           VITE_BASE: /lms-web/
 
       # GitHub Pages serves 404.html for unknown paths, which is what a
